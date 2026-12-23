@@ -87,7 +87,7 @@ function viewList(games) {
       <a class="match" href="#g/${g.sport}/${esc(g.id)}">${versus(g)}${NEXT}</a>${sides(m)}${hurtButton(g)}</article>`;
   }).join('');
   const iphone = /iPhone|iPad/.test(navigator.userAgent), installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  html += `<footer class="foot"><button type="button" class="btn sub" data-share>친구에게 공유하기</button>${installed ? '' : `<p class="s dim">폰 홈 화면에 추가하면 앱처럼 열립니다. ${/KAKAOTALK/i.test(navigator.userAgent) ? `먼저 카카오톡 메뉴에서 ${iphone ? '‘Safari로 열기’' : '‘다른 브라우저로 열기’'}를 누르세요.` : iphone ? 'Safari에서 공유 버튼을 누르고 ‘홈 화면에 추가’를 고르세요.' : '브라우저 메뉴에서 ‘홈 화면에 추가’를 고르세요.'}</p>`}<p class="xs dim">베트맨과 관계없는 개인용 앱이며 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></footer>`;
+  html += `<footer class="foot">${installed ? '' : `<p class="s dim">폰 홈 화면에 추가하면 앱처럼 열립니다. ${/KAKAOTALK/i.test(navigator.userAgent) ? `먼저 카카오톡 메뉴에서 ${iphone ? '‘Safari로 열기’' : '‘다른 브라우저로 열기’'}를 누르세요.` : iphone ? 'Safari에서 공유 버튼을 누르고 ‘홈 화면에 추가’를 고르세요.' : '브라우저 메뉴에서 ‘홈 화면에 추가’를 고르세요.'}</p>`}<p class="xs dim">베트맨과 관계없는 개인용 앱이며 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></footer>`;
   $('main').innerHTML = html;
 }
 
