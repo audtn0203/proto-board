@@ -1,0 +1,103 @@
+// ESPN 공개 데이터: 일정, 해외 배당(DraftKings), 최근 경기, 부상자
+import { decimalOdds, fair, threeWay, twoWay } from './analysis.js';
+import { readEplAll, readEspn } from './injuries.js';
+import { MLB_KO, NBA_KO } from './players.js';
+import { byDay, byTeam } from './recent.js';
+import { LEAGUES, MLB, NBA, SOCCER } from './teams.js';
+const BASE = 'https://site.api.espn.com/apis/site/v2/sports';
+const DAYS = 5;
+
+export const SPORTS = {
+  basketball: { name: '농구', path: 'basketball/nba', league: () => 'NBA', team: (t) => NBA[t.abbreviation]?.[1], full: (t) => NBA[t.abbreviation]?.[0], markets: (b) => twoWay(b, true), only: 'NBA', players: NBA_KO },
+  soccer: { name: '축구', path: 'soccer/all', league: (e) => LEAGUES[e.uid?.match(/~l:(\d+)/)?.[1]], team: (t) => SOCCER[t.id], markets: threeWay, draw: true, only: '해외 리그' },
+  baseball: { name: '야구', path: 'baseball/mlb', league: () => 'MLB', team: (t) => MLB[t.id], markets: (b) => twoWay(b, false), only: 'MLB', players: MLB_KO },
+};
+
+async function get(path) {
+  const r = await fetch(`${BASE}/${path}`, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`ESPN ${r.status}`);
+  return r.json();
+}
+// NBA 일정은 미국 동부 날짜 기준
+export const etDay = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
+export const kst = (t) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+  return { date: `${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+};
+
+const num = (s) => { const n = parseFloat(String(s ?? '').replace(/^[ou]/i, '')); return Number.isFinite(n) ? n : null; };
+
+export function readBook(o) {
+  if (!o) return null;
+  const ref = (list, line) => { // 첫 번째 = 홈 또는 언더
+    const odds = list.map((x) => x?.odds), p = fair(odds);
+    return p && line !== null ? { p, line, odds: odds.map(decimalOdds) } : null;
+  };
+  const at = (when) => {
+    const ml = o.moneyline, sp = o.pointSpread, to = o.total;
+    return {
+      ml: ref([ml?.home, ...(ml?.draw ? [ml.draw] : []), ml?.away].map((x) => x?.[when]), 0),
+      spread: ref([sp?.home?.[when], sp?.away?.[when]], num(sp?.home?.[when]?.line)),
+      total: ref([to?.under?.[when], to?.over?.[when]], num(to?.under?.[when]?.line)),
+    };
+  };
+  return { ...at('close'), open: at('open'), name: o.provider?.name ?? '해외' };
+}
+
+export function readScoreboard(json, sport) {
+  const cfg = SPORTS[sport], out = [];
+  for (const e of json.events ?? []) {
+    const c = e.competitions[0], league = cfg.league(e), pick = (w) => c.competitors.find((t) => t.homeAway === w);
+    const book = readBook(c.odds?.find(Boolean));
+    if (cfg.draw && book?.ml?.p.length !== 3) { if (book) book.ml = null; }
+    if (!league || !pick('home') || !pick('away') || !(book?.ml || book?.spread || book?.total)) continue;
+    const team = (t) => {
+      const name = cfg.team(t.team) ?? t.team.shortDisplayName ?? t.team.displayName;
+      return { id: t.team.id, name, full: cfg.full?.(t.team) ?? name, record: t.records?.[0]?.summary ?? '' };
+    };
+    out.push({ id: e.id, sport, league, start: Date.parse(e.date), state: e.status.type.state, home: team(pick('home')), away: team(pick('away')), book, mk: cfg.markets(book) });
+  }
+  return out;
+}
+export async function loadGames(sport, now = Date.now()) {
+  // 날짜 범위 조회는 거절되므로 하루씩 받는다
+  const days = [...new Set(Array.from({ length: DAYS }, (_, n) => etDay(now + n * 864e5).replaceAll('-', '')))];
+  const all = (await Promise.all(days.map((d) => get(`${SPORTS[sport].path}/scoreboard?dates=${d}&limit=300`)))).flatMap((j) => readScoreboard(j, sport));
+  return [...new Map(all.map((g) => [g.id, g])).values()].filter((g) => g.state === 'pre' && g.start > now).sort((a, b) => a.start - b.start);
+}
+
+export function readForm(json, teamId, start) {
+  const done = (json.events ?? []).filter((e) => e.competitions[0].status.type.completed && Date.parse(e.date) < start)
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const last = done.slice(-10).map((e) => {
+    const t = e.competitions[0].competitors, me = t.find((x) => x.team.id === teamId), op = t.find((x) => x.team.id !== teamId);
+    return me.score.value - op.score.value;
+  });
+  const prev = done.at(-1);
+  const rest = prev ? Math.round((Date.parse(etDay(start)) - Date.parse(etDay(Date.parse(prev.date)))) / 864e5) - 1 : null;
+  return { n: last.length, wins: last.filter((d) => d > 0).length, diff: last.length ? last.reduce((a, b) => a + b, 0) / last.length : null, rest };
+}
+// 팀별 최근 5경기: { 팀번호: [{t, home, opp, me, op, r}] (최신이 먼저) 또는 null }
+export async function loadRecent(sport, games) {
+  const { path, team } = SPORTS[sport], ids = [...new Set(games.flatMap((g) => [g.home.id, g.away.id]))];
+  const short = (t) => team(t) ?? t.shortDisplayName ?? t.displayName, key = `recent-${sport}`;
+  if (!ids.length) return {};
+  if (sport === 'soccer') return byTeam({ key, ids, short, fetchTeam: (id) => get(`${path}/teams/${id}/schedule`) });
+  return byDay({ key, ids, short, dayOf: (t) => etDay(t).replaceAll('-', ''), fetchDay: (d) => get(`${path}/scoreboard?dates=${d}&limit=300`) });
+}
+
+// 결장·부상. 축구는 EPL만 받을 수 있다. 결과: { at: 받은 시각, teams: { 팀번호: [선수...] } }, 목록에 없는 팀은 부상자 없음
+export const hasInjuries = (g) => g.sport !== 'soccer' || g.league === 'EPL';
+export async function loadInjuries(sport) {
+  if (sport !== 'soccer') return { at: Date.now(), teams: readEspn(await get(`${SPORTS[sport].path}/injuries`), SPORTS[sport].players) };
+  const r = await fetch('api/epl-injuries.json', { cache: 'no-cache', signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`EPL ${r.status}`);
+  const j = await r.json();
+  return { at: j.at, teams: readEplAll(j.teams) };
+}
+export async function loadForms(g) {
+  const path = SPORTS[g.sport].path;
+  const one = (t) => get(`${path}/teams/${t.id}/schedule`).then((j) => readForm(j, t.id, g.start), () => null);
+  const [home, away] = await Promise.all([one(g.home), one(g.away)]);
+  return { home, away };
+}

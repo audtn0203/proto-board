@@ -1,0 +1,32 @@
+// 결장·부상 정보를 종목과 상관없이 같은 모양으로 만든다: { name, en, status, out, reason, back, chance, date }
+import { EPL_KO } from './players.js';
+
+const PART = { Achilles: '아킬레스건', Foot: '발', Calf: '종아리', Ankle: '발목', Toe: '발가락', Knee: '무릎', Hip: '고관절', Hamstring: '햄스트링', Concussion: '뇌진탕', Hand: '손', Back: '허리', Heel: '발뒤꿈치', Finger: '손가락', Thumb: '엄지', Abdomen: '복부', Elbow: '팔꿈치', Illness: '질병', Groin: '사타구니', Shoulder: '어깨', Face: '얼굴', Neck: '목', Wrist: '손목', Leg: '다리', Pectoral: '가슴', Personal: '개인 사정', Nose: '코', Thigh: '허벅지', 'Lower Leg': '정강이', Oblique: '옆구리', Forearm: '팔뚝', Biceps: '이두근', Orbital: '눈 주위', Lat: '등', Quadriceps: '허벅지 앞쪽', Rib: '갈비뼈', Ribs: '갈비뼈', Eye: '눈', Head: '머리', Suspension: '징계', Rest: '휴식', Undisclosed: '비공개', Muscle: '근육', Muscular: '근육', Shin: '정강이', Arm: '팔', Jaw: '턱', Adductor: '내전근', Fitness: '컨디션', Knock: '타박', Unspecified: '부위 미공개', 'Lack of match fitness': '경기 감각 부족' };
+const DETAIL = { Tendinitis: '건염', Fracture: '골절', Strain: '근육 손상', Sprain: '염좌', Bruise: '타박', Soreness: '통증', Inflammation: '염증', Surgery: '수술', Spasms: '경련', 'Plantar Fasciitis': '족저근막염', Ruptured: '파열', 'Pinched Nerve': '신경 압박', Tear: '파열', Dislocation: '탈구' };
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const known = (x) => (x && x !== 'Not Specified' ? x : '');
+
+export function readEspn(json, names = new Map()) {
+  const status = (s) => ({ Out: '결장', 'Day-To-Day': '당일 결정', Questionable: '출전 불투명', Doubtful: '출전 불투명', Suspension: '징계' })[s] ?? (/^(\d+)-Day-IL$/.test(s) ? `${s.match(/\d+/)[0]}일 부상자 명단` : s);
+  return Object.fromEntries((json.injuries ?? []).map((t) => [t.id, (t.injuries ?? []).map((x) => {
+    const d = x.details ?? {}, part = known(d.type), side = { Left: '왼쪽 ', Right: '오른쪽 ' }[d.side] ?? '', detail = known(d.detail);
+    const back = d.returnDate?.match(/^\d{4}-(\d\d)-(\d\d)/);
+    const en = x.athlete?.displayName ?? '';
+    return {
+      name: names.get(en) ?? en, en, status: status(x.status), out: !/Day-To-Day|Questionable|Doubtful/.test(x.status),
+      reason: part ? `${side}${PART[part] ?? part}${detail && detail !== part ? ` ${DETAIL[detail] ?? detail}` : ''}` : '',
+      back: back ? `${back[1]}.${back[2]}` : '', chance: null, date: Date.parse(x.date) || 0,
+    };
+  }).sort((a, b) => b.out - a.out || b.date - a.date)]));
+}
+
+export function readEplNews(p) {
+  const until = p.news.match(/(?:Expected back|until) (\d{1,2}) ([A-Z][a-z]{2})/), m = until ? MONTH.indexOf(until[2]) + 1 : 0;
+  const what = p.news.split(' - ')[0].trim(), part = what.match(/^(.+?) (?:injury|problem|issue)$/i)?.[1] ?? what;
+  const word = part && part[0].toUpperCase() + part.slice(1).toLowerCase();
+  return {
+    name: EPL_KO.get(String(p.code)) ?? p.name, en: p.name, status: p.status, out: p.out, reason: /^Suspended/.test(what) ? '' : PART[word] ?? PART[part] ?? what,
+    back: m ? `${String(m).padStart(2, '0')}.${until[1].padStart(2, '0')}` : '', chance: p.out ? null : p.chance, date: Date.parse(p.date) || 0,
+  };
+}
+export const readEplAll = (teams) => Object.fromEntries(Object.entries(teams).map(([id, l]) => [id, l.map(readEplNews).sort((a, b) => b.out - a.out)]));

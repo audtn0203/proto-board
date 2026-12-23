@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
+import { readBook, readForm, readScoreboard } from '../public/espn.js';
+import { readEplNews, readEspn } from '../public/injuries.js';
+import { readEpl } from '../epl.mjs';
+import { byDay, byTeam, lastFive, readResult } from '../public/recent.js';
+import { EPL_KO, MLB_KO, NBA_KO } from '../public/players.js';
+import { LEAGUES, MLB, NBA, SOCCER } from '../public/teams.js';
+
+const near = (a, b, e = 1e-3) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
+const c = (odds, line) => ({ close: { odds, line }, open: { odds, line } });
+const nba = { provider: { name: 'Draft Kings' }, moneyline: { home: c('+206'), away: c('-250') }, pointSpread: { home: c('-108', '+6.5'), away: c('-112', '-6.5') }, total: { under: c('-115', 'u224.5'), over: c('-105', 'o224.5') } };
+const epl = { moneyline: { home: c('+120'), draw: c('+250'), away: c('+225') }, pointSpread: { home: c('+110', '-0.5'), away: c('-150', '+0.5') }, total: { under: c('-110', 'u2.5'), over: c('-115', 'o2.5') } };
+
+test('미국식 배당 변환', () => {
+  near(impliedFromAmerican('+206'), 0.3268); near(impliedFromAmerican('-250'), 0.7143); assert.equal(impliedFromAmerican('EVEN'), 0.5);
+  assert.equal(impliedFromAmerican('OFF'), null); assert.equal(impliedFromAmerican(undefined), null);
+  near(decimalOdds('+206'), 3.06); near(fair(['+206', '-250'])[0], 0.3139); assert.equal(fair(['OFF', '-107']), null);
+  near(fair(['+120', '+250', '+225']).reduce((a, b) => a + b), 1, 1e-9);
+});
+test('농구: 확률과 최소 배당', () => {
+  const [ml, sp, to] = twoWay(readBook(nba), true);
+  near(ml.sides[0].p, 0.3139); assert.equal(ml.sides[0].need, 3.29); assert.equal(ml.sides[1].need, 1.51); assert.equal(ml.line, null);
+  assert.deepEqual(sp.ladder.map((l) => l.line), [4.5, 5.5, 6.5, 7.5, 8.5]); assert.deepEqual(sp.ladder[2].need, sp.sides.map((s) => s.need));
+  assert.equal(to.sides[0].name, '언더');
+  for (const m of [sp, to]) for (let i = 1; i < 5; i++) assert.ok(m.ladder[i].need[0] < m.ladder[i - 1].need[0]);
+  near(shiftSpread(0.5, 0, 13.5), 0.8413); assert.ok(shiftTotal(0.5, 215.5, 217.5) > 0.5);
+});
+test('야구: 기준점 환산을 하지 않음', () => assert.ok(twoWay(readBook(nba), false).every((m) => m.ladder.length === 0)));
+test('최소 배당은 기대값 +3%를 보장', () => { for (let p = 0.05; p < 0.96; p += 0.01) { assert.ok(p * needOdds(p) - 1 >= 0.03 - 1e-9); assert.ok(p * (needOdds(p) - 0.01) - 1 < 0.03); } });
+test('배당이 중단된 유형은 비움', () => {
+  const b = readBook({ ...nba, total: { under: c('-107', 'u225.5'), over: c('OFF', 'o225.5') } });
+  assert.equal(twoWay(b, true)[2].sides, null); assert.ok(twoWay(null, true).every((x) => x.sides === null)); assert.ok(threeWay(null).every((x) => x.sides === null));
+});
+test('축구: 득점 모형이 승무패·언더오버 배당을 그대로 재현', () => {
+  for (const [ml, tot] of [[[0.434, 0.273, 0.293], { p: [0.495], line: 2.5 }], [[0.82, 0.12, 0.06], { p: [0.42], line: 3.5 }], [[0.08, 0.17, 0.75], { p: [0.5], line: 2.5 }], [[0.5, 0.26, 0.24], null]]) {
+    const g = fitGoals(ml, tot); assert.ok(g);
+    handicap(g, 0).forEach((p, i) => near(p, ml[i], 0.005)); if (tot) near(under(g, tot.line), tot.p[0], 0.005);
+  }
+});
+test('축구: 핸디캡', () => {
+  const [wdl, hc, uo] = threeWay(readBook(epl));
+  assert.equal(wdl.sides.length, 3); assert.equal(hc.line, -1); near(hc.sides.reduce((s, x) => s + x.p, 0), 1, 1e-9);
+  const g = fitGoals(readBook(epl).ml.p, readBook(epl).total), at = (l) => handicap(g, l);
+  near(at(-1)[0], at(-1.5)[0], 1e-12); near(at(-1)[0] + at(-1)[1], at(-0.5)[0], 1e-12); // -1 승 = 2골차 이상 승
+  near(at(-0.5)[0], readBook(epl).spread.p[0], 0.03); // 해외 핸디캡 배당과도 일치
+  assert.deepEqual(uo.ladder.map((l) => l.line), [1.5, 2.5, 3.5, 4.5]); assert.equal(uo.ladder[1].same, true);
+});
+test('축구 일정: 베트맨에 있는 리그만', () => {
+  const ev = (id, l, odds) => ({ id, uid: `s:600~l:${l}~e:${id}`, date: '2026-12-26T12:30Z', status: { type: { state: 'pre' } }, competitions: [{ odds, competitors: [{ homeAway: 'home', form: 'WWDDW', team: { id: '362', displayName: 'Aston Villa' }, records: [{ summary: '6-7-3' }] }, { homeAway: 'away', team: { id: '999999', shortDisplayName: 'New FC' } }] }] });
+  const r = readScoreboard({ events: [ev('1', 700, [epl]), ev('2', 3917, [epl]), ev('3', 700, undefined), ev('4', 700, [null])] }, 'soccer');
+  assert.deepEqual(r.map((g) => [g.id, g.league, g.home.name, g.away.name]), [['1', 'EPL', '애스턴 빌라', 'New FC']]);
+});
+test('이름표', () => {
+  assert.equal(Object.keys(NBA).length, 30); assert.equal(Object.keys(MLB).length, 30); assert.equal(new Set(Object.values(MLB)).size, 30);
+  assert.equal(Object.keys(SOCCER).length, 20 + 24 + 20 + 18 + 20 + 18 + 18 + 12 + 20 + 30); assert.equal(LEAGUES[3914], 'EFL챔');
+  for (const [k, v] of Object.entries({ ...SOCCER, ...LEAGUES, ...MLB })) assert.ok(/^\d+$/.test(k) && v, k);
+});
+test('최근 경기와 휴식일', () => {
+  const ev = (date, me, op, completed = true) => ({ date, competitions: [{ status: { type: { completed } }, competitors: [{ team: { id: '1' }, score: { value: me } }, { team: { id: '2' }, score: { value: op } }] }] });
+  const f = readForm({ events: [ev('2026-12-22T00:00Z', 100, 90), ev('2026-12-23T00:30Z', 90, 95), ev('2026-12-24T00:30Z', 0, 0, false)] }, '1', Date.parse('2026-12-24T00:30Z'));
+  assert.deepEqual(f, { n: 2, wins: 1, diff: 2.5, rest: 0 });
+});
+test('부상: ESPN', () => {
+  const inj = (name, status, date, details) => ({ status, date, athlete: { displayName: name }, details });
+  const l = readEspn({ injuries: [{ id: '1', injuries: [inj('A', 'Day-To-Day', '2026-12-23T00:00Z', { type: 'Ankle', side: 'Left', detail: 'Sprain' }), inj('B', 'Out', '2026-12-19T21:43Z', { type: 'Achilles', side: 'Not Specified', detail: 'Not Specified', returnDate: '2027-01-04' }), inj('C', '15-Day-IL', '2026-12-20T00:00Z')] }] })['1'];
+  assert.deepEqual(l.map((x) => [x.name, x.status, x.out, x.reason, x.back]), [['C', '15일 부상자 명단', true, '', ''], ['B', '결장', true, '아킬레스건', '01.04'], ['A', '당일 결정', false, '왼쪽 발목 염좌', '']]);
+  assert.deepEqual(readEspn({}), {});
+});
+test('부상: EPL', () => {
+  const p = (web_name, team, status, news, chance = 0, minutes = 0) => ({ web_name, team, status, news, chance_of_playing_next_round: chance, minutes, news_added: '2026-12-20T00:00:00Z' });
+  const r = readEpl({ teams: [{ id: 2, short_name: 'AVL' }], elements: [p('Lindelöf', 2, 'i', 'Hamstring injury - Expected back 2 Jan'), p('Ampadu', 2, 's', 'Suspended until 29 Dec', 0, 900), p('Davis', 2, 'd', 'Illness - 75% chance of playing', 75), p('Gone', 2, 'u', 'Has joined Genoa permanently'), p('Fit', 2, 'a', '')] });
+  assert.deepEqual(Object.keys(r), ['362']);
+  assert.deepEqual(r['362'].map(readEplNews).map((x) => [x.name, x.status, x.reason, x.back, x.chance]), [['Ampadu', '징계', '', '12.29', null], ['Lindelöf', '결장', '햄스트링', '01.02', null], ['Davis', '출전 불투명', '질병', '', 75]]);
+});
+
+const game = (date, h, hs, a, as, o = {}) => ({ date, league: { slug: o.slug ?? 'eng.1' }, season: { type: o.type ?? 2 }, status: { type: { state: 'post' } }, competitions: [{ status: { type: { completed: o.done ?? true, name: o.name ?? 'STATUS_FULL_TIME' } }, competitors: [{ homeAway: 'away', team: { id: a, shortDisplayName: 'T' + a }, score: { value: as } }, { homeAway: 'home', team: { id: h, shortDisplayName: 'T' + h }, score: String(hs) }] }] });
+test('최근 5경기: 점수로 승무패 계산, 최신이 먼저', () => {
+  const ev = [game('2026-12-01T00:00Z', '1', 2, '2', 1), game('2026-12-20T00:00Z', '3', 2, '1', 1), game('2026-12-10T00:00Z', '1', 0, '4', 0), game('2026-12-15T00:00Z', '1', 2, '5', 1, { name: 'STATUS_FINAL_AET' }), game('2026-12-22T00:00Z', '1', 9, '6', 0, { slug: 'club.friendly' }), game('2026-12-23T00:00Z', '1', 1, '6', 0, { done: false }), game('2026-10-01T00:00Z', '1', 5, '6', 0, { type: 1 })];
+  const l = lastFive(ev.map((e) => readResult(e)).filter(Boolean), '1');
+  assert.deepEqual(l.map((x) => [x.r, x.home, x.opp, x.me, x.op]), [['패', false, 'T3', 1, 2], ['무', true, 'T5', 2, 1], ['무', true, 'T4', 0, 0], ['승', true, 'T2', 2, 1]]);
+});
+test('최근 5경기: 5경기가 찰 때까지만 거슬러 감', async () => {
+  let n = 0; const now = Date.parse('2026-12-23T12:00Z'), dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+  const o = { key: 'x', ids: ['1', '2'], dayOf, now, fetchDay: async (d) => { n++; return { events: +d.slice(-2) % 2 ? [game(`${d}T00:00Z`, '1', 1, '2', 0)] : [] }; } };
+  const r = await byDay(o); assert.equal(n, 14); assert.equal(r['1'].length, 5); assert.equal(r['2'][0].r, '패');
+  await assert.rejects(byDay({ ...o, fetchDay: async () => { throw new Error('x'); } }));
+  assert.deepEqual(await byTeam({ key: 'y', ids: ['1'], fetchTeam: async () => { throw new Error('x'); } }), { 1: null });
+});
+test('선수 한글 이름', () => {
+  assert.equal(NBA_KO.get('LeBron James'), '르브론 제임스'); assert.equal(NBA_KO.size, 530);
+  for (const m of [NBA_KO, MLB_KO, EPL_KO]) for (const [k, v] of m) assert.ok(k && /[가-힣]/.test(v), `${k}:${v}`);
+  const r = readEspn({ injuries: [{ id: '1', injuries: [{ status: 'Out', athlete: { displayName: 'Stephen Curry' } }, { status: 'Out', athlete: { displayName: 'New Player' } }] }] }, NBA_KO)['1'];
+  assert.deepEqual(r.map((x) => [x.name, x.en]), [['스테판 커리', 'Stephen Curry'], ['New Player', 'New Player']]);
+});
