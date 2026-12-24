@@ -74,7 +74,8 @@ export function readForm(json, teamId, start) {
     const t = e.competitions[0].competitors, me = t.find((x) => x.team.id === teamId), op = t.find((x) => x.team.id !== teamId);
     return me.score.value - op.score.value;
   });
-  const prev = done.at(-1);
+  // 그 사이에 잡힌 경기가 있으면 그 경기부터 쉰 날을 센다
+  const prev = (json.events ?? []).filter((e) => Date.parse(e.date) < start && !/POSTPONED|CANCELED/.test(e.competitions[0].status.type.name ?? '')).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)).at(-1);
   const rest = prev ? Math.round((Date.parse(etDay(start)) - Date.parse(etDay(Date.parse(prev.date)))) / 864e5) - 1 : null;
   return { n: last.length, wins: last.filter((d) => d > 0).length, diff: last.length ? last.reduce((a, b) => a + b, 0) / last.length : null, rest };
 }

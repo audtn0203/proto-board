@@ -17,7 +17,7 @@ export function readEspn(json, names = new Map(), stats = {}) {
       core: !!own?.core, stat: own?.stat ?? '',
       name: names.get(en) ?? en, en, status: status(x.status), out: !/Day-To-Day|Questionable|Doubtful/.test(x.status),
       reason: part ? `${side}${PART[part] ?? part}${detail && detail !== part ? ` ${DETAIL[detail] ?? detail}` : ''}` : '',
-      back: back ? `${back[1]}.${back[2]}` : '', chance: null, date: Date.parse(x.date) || 0,
+      back: back ? `${back[1]}.${back[2]}` : '', late: !!back && Date.parse(d.returnDate) < Date.now() - 864e5, chance: null, date: Date.parse(x.date) || 0,
     };
   }).sort((a, b) => b.core - a.core || b.out - a.out || b.date - a.date)]));
 }

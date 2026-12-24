@@ -132,3 +132,10 @@ test('핵심 선수: EPL', () => {
   assert.equal(c(p(810)).core, true); assert.equal(c(p(500)).core, false); assert.equal(c(p(500, 99)).core, true); assert.equal(c(p(500, 40, 20)).core, true); assert.equal(c(p(200, 99, 20)).core, false);
   assert.equal(c(p(0)).stat, '올 시즌 출전 없음'); assert.equal(c(p(360, 40, 1, 2, '2026-09-05')).stat, '출전 시간 100% · 1골 · 2도움');
 });
+
+test('휴식일: 그 사이에 잡힌 경기와 연기된 경기', () => {
+  const ev = (date, completed, name) => ({ date, competitions: [{ status: { type: { completed, name } }, competitors: [{ team: { id: '1' }, score: { value: 9 } }, { team: { id: '2' }, score: { value: 8 } }] }] });
+  const list = [ev('2026-12-22T00:30Z', true, 'STATUS_FINAL'), ev('2026-12-26T00:30Z', false, 'STATUS_SCHEDULED')], at = Date.parse('2026-12-27T00:30Z');
+  assert.equal(readForm({ events: list }, '1', at).rest, 0); assert.equal(readForm({ events: list }, '1', at).n, 1);
+  assert.equal(readForm({ events: [list[0], ev('2026-12-26T00:30Z', false, 'STATUS_POSTPONED')] }, '1', at).rest, 4);
+});

@@ -12,9 +12,9 @@ const RELOAD = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M18 11a7 7 
 const SHARE = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 14V3M7 6.5L11 2.5l4 4M5 10v8.5h12V10"/></svg>';
 const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.do';
 
-const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null, busy: false };
+const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null };
 const slip = load();
-const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false });
+const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, busy: null });
 
 const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
@@ -58,7 +58,7 @@ function hurtButton(g) {
   return `<button type="button" class="hurt" data-hurt="${esc(g.id)}" aria-haspopup="dialog"><b>결장·부상</b><span>${text}</span></button>`;
 }
 function hurtRow(p) {
-  const more = [p.reason, p.back && (p.status === '징계' ? `${p.back}까지` : `복귀 예상 ${p.back}`), p.chance !== null && `출전 가능성 ${p.chance}%`].filter(Boolean).map(esc).join(' · ');
+  const more = [p.reason, p.back && (p.status === '징계' ? `${p.back}까지` : p.late ? `복귀 예상일(${p.back}) 지남` : `복귀 예상 ${p.back}`), p.chance !== null && `출전 가능성 ${p.chance}%`].filter(Boolean).map(esc).join(' · ');
   const fresh = Date.now() - p.date < 864e5;
   return `<li><div class="row"><span>${p.core ? '<em>핵심</em> ' : ''}<b>${esc(p.name)}</b>${p.en !== p.name ? ` <span class="xs dim">${esc(p.en)}</span>` : ''}</span><span class="tag ${p.out ? 'out' : ''}">${esc(p.status)}</span></div><p class="s dim">${more || '사유 미공개'}</p>${p.stat ? `<p class="s">${esc(p.stat)}</p>` : ''}<p class="xs dim">${p.date ? `${kst(p.date).date.replace('-', '.')} 소식` : ''}${fresh ? ' <b class="new">24시간 안에 바뀜</b>' : ''}</p></li>`;
 }
@@ -67,7 +67,7 @@ function drawHurt() {
   if (!g) { if (box.open) box.close(); return; }
   const y = box.querySelector('.body')?.scrollTop ?? 0;
   const team = (t) => { const l = hurtList(t); return `<section><h3>${esc(t.name)} <span class="dim s" style="font-weight:400">${l.length}명</span></h3>${l.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : '<p class="s dim">알려진 결장·부상 선수가 없습니다.</p>'}</section>`; };
-  box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">결장·부상</h2><p class="xs dim">${d.injuriesAt ? `${Date.now() - d.injuriesAt > 432e5 ? `${kst(d.injuriesAt).date.replace('-', '.')} ` : ''}${kst(d.injuriesAt).time}에 확인` : '아직 확인하지 못함'}</p></div><div style="display:flex"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${S.busy ? 'disabled' : ''}>${RELOAD}</button><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div></div>
+  box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">결장·부상</h2><p class="xs dim">${d.injuriesAt ? `${Date.now() - d.injuriesAt > 432e5 ? `${kst(d.injuriesAt).date.replace('-', '.')} ` : ''}${kst(d.injuriesAt).time}에 확인` : '아직 확인하지 못함'}</p></div><div style="display:flex"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div></div>
     <div class="body">${d.injuriesError ? `<p class="note">${d.injuries ? '최신 정보를 받지 못해 이전 정보를 보여줍니다.' : '부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'}</p>` : d.injuriesAt && Date.now() - d.injuriesAt > 54e5 ? '<p class="note">1시간 30분 넘게 갱신되지 않은 정보입니다. 최신 소식을 따로 확인하세요.</p>' : ''}${d.injuries ? team(g.home) + team(g.away) : ''}<p class="xs dim">${!d.rated ? (S.sport === 'baseball' ? '' : '선수 기록을 받지 못해 핵심 선수를 표시하지 못했습니다. ') : S.sport === 'soccer' ? '핵심은 다치기 전까지 절반 넘게 뛴 선수 가운데 거의 전 경기에 나왔거나, 몸값이 팀 5위 안이거나, 골·도움이 팀 3위 안인 선수입니다. ' : '핵심은 평균 득점이 팀 3위 안이거나 평균 30분 이상 뛰는 선수입니다. '}선발 명단은 경기 직전에 바뀔 수 있습니다.</p></div>`;
   box.querySelector('.body').scrollTop = y;
 }
@@ -111,7 +111,7 @@ function viewList(games) {
   const cfg = SPORTS[S.sport], d = D(), names = [...new Set(games.map((g) => g.league))];
   if (!names.includes(S.league)) S.league = '';
   const seg = (name, items, cur, label) => `<div class="seg" role="group" aria-label="${label}">${items.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div>`;
-  $('head').innerHTML = `<div class="row"><div><h1>프로토 분석판</h1><p class="s dim">${d.games ? `${cfg.name} ${games.length}경기 · 배당 ${kst(d.at).time} 기준` : '해외 배당 기준'}</p></div><div style="display:flex;gap:2px"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${S.busy ? 'disabled' : ''}>${RELOAD}</button><a class="btn sub small" href="${BETMAN}" target="_blank" rel="noopener">베트맨 열기</a></div></div>
+  $('head').innerHTML = `<div class="row"><div><h1>프로토 분석판</h1><p class="s dim">${d.games ? `${cfg.name} ${games.length}경기 · 배당 ${kst(d.at).time} 기준` : '해외 배당 기준'}</p></div><div style="display:flex;gap:2px"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button><a class="btn sub small" href="${BETMAN}" target="_blank" rel="noopener">베트맨 열기</a></div></div>
     <nav class="tabs" aria-label="종목">${Object.entries(SPORTS).map(([k, v]) => `<button type="button" data-sport="${k}" aria-pressed="${k === S.sport}">${v.name}</button>`).join('')}</nav>
     ${seg('kind', [cfg.draw ? '승무패' : '승패', '핸디캡', '언더오버'].map((t, i) => [i, t]), S.kind, '게임 유형')}
     <div class="row">${seg('sort', [['time', '시간순'], ['p', '확률 높은순']], S.sort, '정렬')}${names.length > 1 ? `<select id="league" aria-label="리그"><option value="">전체 리그</option>${names.map((n) => `<option ${n === S.league ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div>`;
@@ -119,7 +119,7 @@ function viewList(games) {
   let rows = S.league ? games.filter((g) => g.league === S.league) : games;
   if (S.sort === 'p') rows = [...rows].sort((a, b) => top(b) - top(a));
   let html = '';
-  if (d.error) html += '<div class="note">해외 배당을 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.</div><button type="button" class="btn sub" id="reload">다시 불러오기</button>';
+  if (d.error) html += `<div class="note">${navigator.onLine ? '해외 배당을 주는 곳에서 응답이 없습니다. 잠시 뒤 다시 시도하세요.' : '인터넷에 연결되어 있지 않습니다. 연결한 뒤 다시 시도하세요.'}</div><button type="button" class="btn sub" id="reload">다시 불러오기</button>`;
   else if (!d.games) html += '<p class="msg">경기를 불러오는 중입니다.</p>';
   else if (!rows.length) html += `<p class="msg">앞으로 닷새 안에 해외 배당이 나온 ${cfg.only} 경기가 없습니다.${S.sport === 'baseball' ? ' MLB 시즌이 시작되면 여기에 나옵니다.' : ''}</p>`;
   if (rows.length) html += `<div class="note">베트맨 배당이 <b>굵은 숫자 이상</b>이면 살 만한 게임입니다.${S.kind ? (S.sport === 'baseball' ? ' 베트맨 기준점이 같을 때만 비교하세요.' : ' 베트맨 기준점이 다르면 경기를 눌러 기준점별 표를 보세요.') : ''}</div><p class="xs dim">팀 이름 위는 최근 5경기 결과입니다. 맨 왼쪽이 가장 최근입니다. 배당 칸을 누르면 담겨서 합계 배수를 볼 수 있습니다.</p>`;
@@ -189,20 +189,24 @@ function render(keep = false) {
   if (keep) main.scrollTop = y;
 }
 // 배당과 부상 정보는 항상 같이 받는다. 한쪽이 실패해도 다른 쪽은 반영한다.
-async function refresh() {
-  const sport = S.sport, d = D(), now = Date.now();
-  S.busy = true;
+// 종목마다 따로 받고, 이미 받는 중이면 그 결과를 같이 기다린다.
+function refresh() {
+  const d = D();
+  if (d.busy) return d.busy;
+  const p = update(S.sport, d).finally(() => { if (d.busy === p) d.busy = null; });
+  return (d.busy = p);
+}
+async function update(sport, d) {
+  const now = Date.now();
   await Promise.all([
     loadGames(sport).then((games) => Object.assign(d, { games, at: Date.now(), error: false }), () => { d.error = true; }),
     loadInjuries(sport).then((r) => Object.assign(d, { injuries: r.teams, injuriesAt: r.at, rated: r.rated, injuriesError: false }), () => { d.injuriesError = true; }),
   ]);
   for (const [id, x] of Object.entries(S.detail)) if (now - x.at > 18e5) delete S.detail[id];
-  S.busy = false;
   changeSlip(sync(slip.items, (k) => S.data[k]?.games));
   if ($('slip').open) { if ($('slip').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') drawTotals(); else drawSlip(); }
-  if (sport !== S.sport) return;
-  render(true);
-  if ($('hurt').open) drawHurt();
+  d.busy = null;
+  if (sport === S.sport) { render(true); if ($('hurt').open) drawHurt(); }
   if (d.error && !d.games) return;
   // 최근 5경기는 요청이 많아 배당을 먼저 보여준 뒤 채운다
   await loadRecent(sport, d.games).then((recent) => Object.assign(d, { recent, recentError: false }), () => { d.recentError = true; });
@@ -258,7 +262,7 @@ $('slip').addEventListener('change', (e) => { if (e.target.id === 'stake') { e.t
 $('hurt').addEventListener('close', () => { const id = S.hurt; S.hurt = null; document.querySelector(`[data-hurt="${CSS.escape(id ?? '')}"]`)?.focus({ preventScroll: true }); });
 let lastY = 0;
 $('main').addEventListener('scroll', () => { if (!location.hash.slice(1)) lastY = $('main').scrollTop; }, { passive: true });
-addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); });
+addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); if (Date.now() - D().at > 3e5) refresh(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - D().at > 3e5) refresh(); });
 setInterval(() => { if (!document.hidden) refresh(); }, 3e5);
 
