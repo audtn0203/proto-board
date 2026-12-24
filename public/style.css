@@ -121,3 +121,4 @@ a.hurt{color:var(--ink);text-decoration:none}
 .odd td b{font-size:18px}
 .why th:first-child{width:21%}
 .why th:last-child,.why td:last-child{width:28%;padding-right:0;text-align:right}
+.met td:first-child{width:74px;white-space:nowrap}

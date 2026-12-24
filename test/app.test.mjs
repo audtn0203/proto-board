@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
-import { readBook, readForm, readScoreboard } from '../public/espn.js';
+import { fromSummary, headToHead, readBook, readForm, readScoreboard } from '../public/espn.js';
 import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
 import { readEpl } from '../epl.mjs';
 import { byDay, byTeam, lastFive, readResult } from '../public/recent.js';
@@ -174,4 +174,13 @@ test('상황 예측: 결장 가능성', () => {
   assert.equal(absence(p({ out: false, chance: 75 }), at), 0.25);
   near(missing([p({ pts: 20, g: 10 }), p({ pts: 6, g: 20 })], 'basketball', 20, at).total, 6);
   assert.equal(readEplNews({ news: 'Knee injury - Expected back 02 Jan', status: '결장', out: true, name: 'a', code: 1, date: '2026-12-14T00:00Z' }).until, Date.parse('2027-01-02'));
+});
+
+test('상대전적: 두 팀의 경기만, 홈팀 기준, 최신부터', () => {
+  const g = { start: Date.parse('2026-12-26T00:00Z'), home: { id: '1' }, away: { id: '2' } };
+  const ev = (id, date, h, a, hs, as, o = {}) => ({ id, date, ...o, competitions: [{ status: { type: { completed: true, name: o.name ?? 'STATUS_FINAL' } }, competitors: [{ homeAway: 'home', team: { id: h }, score: { value: hs } }, { homeAway: 'away', team: { id: a }, score: { value: as } }] }] });
+  const l = [ev('a', '2026-01-01T00:00Z', '1', '2', 100, 90), ev('b', '2026-11-01T00:00Z', '2', '1', 100, 90), ev('b', '2026-11-01T00:00Z', '2', '1', 100, 90), ev('c', '2026-11-05T00:00Z', '1', '3', 100, 90), ev('d', '2026-10-05T00:00Z', '1', '2', 99, 90, { seasonType: { type: 1 } }), ev('e', '2027-01-05T00:00Z', '1', '2', 99, 90)];
+  assert.deepEqual(headToHead(l, g).map((x) => [x.home, x.me, x.op, x.r]), [[false, 90, 100, '패'], [true, 100, 90, '승']]);
+  const s = fromSummary({ seasonseries: [{ type: 'head-to-head', events: [{ id: '8', uid: 's:600~l:19834~e:8', date: '2026-07-01T15:00:00Z', statusType: { completed: true }, competitors: [{ homeAway: 'home', team: { id: '1' }, score: '3' }, { homeAway: 'away', team: { id: '2' }, score: '0' }] }, { id: '9', uid: 's:600~l:700~e:9', date: '2026-02-01T15:00:00Z', statusType: { completed: true, name: 'STATUS_FINAL_PEN' }, competitors: [{ homeAway: 'home', team: { id: '2' }, score: '1' }, { homeAway: 'away', team: { id: '1' }, score: '1' }] }] }] });
+  assert.deepEqual(headToHead(s, g).map((x) => [x.home, x.me, x.op, x.r, x.extra]), [[false, 1, 1, '무', true]]); assert.deepEqual(fromSummary({}), []);
 });

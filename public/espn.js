@@ -4,7 +4,7 @@ import { readNbaStats } from './core.js';
 import { readEplAll, readEspn } from './injuries.js';
 import { MLB_KO, NBA_KO } from './players.js';
 import { TABLES, readTable } from './predict.js';
-import { byDay, byTeam } from './recent.js';
+import { byDay, byTeam, lastFive, readResult } from './recent.js';
 import { LEAGUES, MLB, NBA, SOCCER } from './teams.js';
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports';
 const DAYS = 5;
@@ -134,9 +134,28 @@ export async function loadInjuries(sport) {
   const j = await r.json();
   return { at: j.at, teams: readEplAll(j.teams), rated: true };
 }
-export async function loadForms(g) {
+// 상대전적(최신이 먼저, 최대 5경기, 홈팀 기준). events: 두 팀이 섞여 있어도 되는 경기 목록
+export function headToHead(events, g) {
+  const both = new Map(events.filter((e) => (e.seasonType?.type ?? 2) !== 1 && Date.parse(e.date) < g.start).map((e) => [e.id, readResult(e)]));
+  return lastFive([...both.values()].filter((r) => r && r.sides.every((s) => s.id === g.home.id || s.id === g.away.id)), g.home.id);
+}
+// 축구는 경기 요약에 최근 맞대결이 들어 있다. 클럽 친선(l:19834)은 뺀다.
+export const fromSummary = (json) => (json.seasonseries?.find((x) => x.type === 'head-to-head')?.events ?? []).filter((e) => !/~l:19834~/.test(e.uid)).map((e) => ({ id: e.id, date: e.date, competitions: [{ status: { type: e.statusType }, competitors: e.competitors }] }));
+
+// 경기 화면을 열 때만 받는 자료. 못 받은 항목은 null
+export async function loadDetail(g) {
   const path = SPORTS[g.sport].path;
-  const one = (t) => get(`${path}/teams/${t.id}/schedule`).then((j) => readForm(j, t.id, g.start), () => null);
-  const [home, away] = await Promise.all([one(g.home), one(g.away)]);
-  return { home, away };
+  if (g.sport === 'soccer') return { h2h: await get(`${path}/summary?event=${g.id}`).then((j) => headToHead(fromSummary(j), g), () => null) };
+  const plan = (t, q = '') => get(`${path}/teams/${t.id}/schedule${q}`), now = [plan(g.home), plan(g.away)];
+  const one = (i, t) => now[i].then((j) => readForm(j, t.id, g.start), () => null);
+  // 농구·야구는 홈팀의 이번 시즌과 지난 시즌 일정에서 상대 팀과 한 경기를 고른다
+  const h2h = now[0].then(async (j) => {
+    const e = j.events ?? [], year = Math.max(...e.map((x) => x.season?.year ?? 0));
+    if (!(year > 0)) return null;
+    const more = [plan(g.home, `?season=${year - 1}&seasontype=2`), plan(g.home, `?season=${year - 1}&seasontype=3`)];
+    if (e.some((x) => x.seasonType?.type === 3)) more.push(plan(g.home, `?season=${year}&seasontype=2`));
+    return headToHead([...e, ...(await Promise.all(more)).flatMap((x) => x.events ?? [])], g);
+  }).catch(() => null);
+  const [home, away, met] = await Promise.all([one(0, g.home), one(1, g.away), h2h]);
+  return { home, away, h2h: met };
 }

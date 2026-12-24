@@ -1,4 +1,4 @@
-import { SPORTS, etDay, hasInjuries, kst, loadForms, loadGames, loadInjuries, loadRecent, loadTables } from './espn.js';
+import { SPORTS, etDay, hasInjuries, kst, loadDetail, loadGames, loadInjuries, loadRecent, loadTables } from './espn.js';
 import { diffInjuries } from './injuries.js';
 import { RECORD, TABLES, predict } from './predict.js';
 import { MAX, STAKE_MAX, load, option, payout, readOdds, same, save, sync, toggle, totals, two } from './slip.js';
@@ -195,6 +195,22 @@ function say(text) {
   clearTimeout(say.t); say.t = setTimeout(() => { $('toast').textContent = ''; }, 6000);
 }
 
+// 상대전적과 최근 10경기는 경기 화면을 열 때 받는다
+function detail(g) {
+  if (S.detail[g.id]) return;
+  S.detail[g.id] = { busy: true, at: Date.now() };
+  loadDetail(g).then((r) => { S.detail[g.id] = { ...r, at: Date.now() }; if (location.hash.endsWith(`/${g.id}`)) render(true); });
+}
+function h2hCard(g) {
+  const d = S.detail[g.id], l = d?.h2h, n = (k) => l.filter((x) => x.r === k).length, home = esc(g.home.name), away = esc(g.away.name);
+  const day = (t) => `${String(new Date(t + 324e5).getUTCFullYear()).slice(2)}.${kst(t).date.replace('-', '.')}`;
+  const body = !d || d.busy ? '<p class="s dim">불러오는 중입니다.</p>' : !l ? '<p class="s dim">상대전적을 받지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>' : !l.length ? `<p class="s dim">${g.sport === 'soccer' ? '최근 맞대결 기록이 없습니다.' : '이번 시즌과 지난 시즌에 맞붙은 적이 없습니다.'}</p>`
+    : `<p><b>${home} ${n('승')}승 ${g.sport === 'soccer' ? `${n('무')}무 ` : ''}${n('패')}패</b> <span class="s dim">최근 ${l.length}번${g.sport === 'soccer' ? '' : ' (이번·지난 시즌)'}</span></p>${g.start - l.at(-1).t > 3 * 3.156e10 ? '<p class="s">3년 넘은 경기가 섞여 있습니다. 그때와 선수 구성이 많이 다릅니다.</p>' : ''}
+    <table class="last met"><tbody>${l.map((x) => `<tr><td class="dim">${day(x.t)}</td><td>${x.home ? home : away} <span class="dim">홈</span></td><td>${x.me}:${x.op}${x.extra && g.sport === 'soccer' ? ' <span class="xs dim">연장</span>' : ''}</td><td>${chip(x.r)}</td></tr>`).join('')}</tbody></table>
+    <p class="xs dim">점수와 승패는 ${home} 기준입니다. 지난 경기로 시험해 보니 상대전적은 다음 결과를 맞히는 데 도움이 되지 않아 상황 예측에는 넣지 않았습니다.</p>`;
+  return `<section class="card" id="h2h"><h2>상대전적</h2>${body}</section>`;
+}
+
 function info(g) {
   const pair = (f) => `<td>${f(g.home)}</td><td>${f(g.away)}</td>`;
   if (g.sport === 'soccer') {
@@ -202,10 +218,6 @@ function info(g) {
     return [['시즌 성적', pair(wdl)]];
   }
   const d = S.detail[g.id];
-  if (!d) {
-    S.detail[g.id] = { busy: true, at: Date.now() };
-    loadForms(g).then((r) => { S.detail[g.id] = { ...r, at: Date.now() }; if (location.hash.endsWith(`/${g.id}`)) render(true); });
-  }
   const form = (f) => [d?.home, d?.away].map((x) => `<td>${!d || d.busy ? '불러오는 중' : x ? f(x) : '받지 못함'}</td>`).join('');
   return [
     ['시즌 성적', pair((t) => esc(t.record || '–'))],
@@ -218,12 +230,14 @@ function viewGame(games, id) {
   $('head').innerHTML = `<div class="row" style="margin:0 -12px"><div class="row" style="gap:4px"><a class="icon" href="#" aria-label="경기 목록으로">${BACK}</a><h1 style="font-size:19px">경기 분석</h1></div><button type="button" class="icon" data-share aria-label="이 경기 공유하기">${SHARE}</button></div>`;
   const g = games.find((x) => x.id === id);
   if (!g) { $('main').innerHTML = `<p class="msg">${D().games || D().error ? '이미 시작했거나 목록에서 빠진 경기입니다.' : '경기를 불러오는 중입니다.'}</p>`; return; }
+  detail(g);
   const markets = g.mk.map((m, mi) => `<div class="mk"><h3>${m.kind} <span class="dim s" style="font-weight:400">${lineText(m.kind, m.line)}</span></h3>${sides(g, mi)}
     ${ladder(g, mi, m.ladder, m.names, '베트맨 기준점')}${ladder(g, mi, m.half, ['승', '패'], '무승부 없는 핸디캡')}</div>`).join('');
   const b = g.book, was = b.open?.ml?.p[0], now = b.ml?.p[0], diff = now - was;
   $('main').innerHTML = `<section class="card"><h2 class="match big">${versus(g)}</h2><p class="s dim">${esc(when(g))} 시작 · ${esc(g.league)} · 왼쪽이 홈팀</p>${g.sport === 'baseball' ? '' : '<p class="s dim">표의 숫자는 살 만한 최소 배당입니다. 누르면 담깁니다.</p>'}${hurtButton(g) || '<p class="s dim">이 리그는 결장·부상 정보를 제공하는 곳이 없습니다.</p>'}${markets}</section>
     ${forecastCard(g)}
     <section class="card"><h2>최근 5경기</h2>${fiveTable(g.home)}${fiveTable(g.away)}</section>
+    ${h2hCard(g)}
     <section class="card"><h2>참고 정보</h2><table class="cmp"><thead><tr><th scope="col"><span hidden>항목</span></th><th scope="col">${esc(g.home.name)}</th><th scope="col">${esc(g.away.name)}</th></tr></thead><tbody>${info(g).map(([t, c]) => `<tr><th scope="row">${t}</th>${c}</tr>`).join('')}</tbody></table>
     ${Number.isFinite(diff) ? `<p class="s"><b>해외 배당 흐름</b><br>${esc(g.home.name)} 승리 확률이 처음 ${pct(was)}에서 지금 ${pct(now)}로 ${Math.abs(diff) < 0.005 ? '거의 그대로입니다.' : diff > 0 ? '올랐습니다.' : '내렸습니다.'}</p>` : ''}
     <p class="xs dim">확률은 ${esc(b.name)} 배당에서 수수료를 뺀 값입니다.${g.sport === 'soccer' ? ' 핸디캡은 승무패와 언더오버 배당에 맞춘 예상 득점으로 환산했습니다.' : ''} 최근 성적과 결장 정보는 이 확률에 따로 더하지 않습니다.</p></section>`;
@@ -272,7 +286,7 @@ async function update(sport, d) {
     loadGames(sport).then((games) => Object.assign(d, { games, at: Date.now(), error: false }), () => { d.error = true; }),
     loadInjuries(sport).then((r) => r, () => null),
   ]).then(([, r]) => { if (r) applyInjuries(sport, d, r); else d.injuriesError = true; });
-  for (const [id, x] of Object.entries(S.detail)) if (now - x.at > 18e5) delete S.detail[id];
+  for (const [id, x] of Object.entries(S.detail)) if (now - x.at > 18e5 || x.h2h === null) delete S.detail[id];
   changeSlip(sync(slip.items, (k) => S.data[k]?.games));
   if ($('slip').open) { if ($('slip').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') drawTotals(); else drawSlip(); }
   d.busy = null;
