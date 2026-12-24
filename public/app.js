@@ -1,5 +1,6 @@
-import { SPORTS, hasInjuries, kst, loadForms, loadGames, loadInjuries, loadRecent } from './espn.js';
+import { SPORTS, etDay, hasInjuries, kst, loadForms, loadGames, loadInjuries, loadRecent, loadTables } from './espn.js';
 import { diffInjuries } from './injuries.js';
+import { RECORD, TABLES, predict } from './predict.js';
 import { MAX, STAKE_MAX, load, option, payout, readOdds, same, save, sync, toggle, totals, two } from './slip.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.d
 
 const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null };
 const slip = load();
-const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, busy: null, fresh: {} });
+const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, busy: null, fresh: {} });
 
 const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
@@ -74,6 +75,51 @@ function drawHurt() {
   box.querySelector('.body').scrollTop = y;
 }
 
+// ── 상황 예측 (배당을 쓰지 않는다) ──
+const whole = (x) => `${Math.round(x * 100)}%`;
+function forecast(g) {
+  if (!TABLES[g.league]) return { why: 'league' };
+  const d = D(), t = d.tables?.[g.league];
+  if (!t) return { why: d.tables ? 'failed' : 'loading' };
+  const tired = [g.home, g.away].map((x, i) => { const prev = Math.max(g.prev?.[i] ?? 0, d.recent?.[x.id]?.[0]?.t ?? 0); return !!prev && Date.parse(etDay(g.start)) - Date.parse(etDay(prev)) <= 864e5; });
+  return predict({ g, ...t, tired, hurt: hasInjuries(g) && d.injuries ? [hurtList(g.home), hurtList(g.away)] : null });
+}
+const best = (p) => p.indexOf(Math.max(...p));
+const outcome = (g, i, n) => (n === 3 && i === 1 ? '무승부' : `${esc((i ? g.away : g.home).name)} 승`);
+function forecastButton(g) {
+  const f = forecast(g);
+  if (!f.p) return '';
+  const i = best(f.p), odds = g.mk[0].sides?.map((s) => s.p), other = odds && best(odds) !== i;
+  return `<a class="hurt" href="#g/${g.sport}/${esc(g.id)}"><b>상황 예측</b><span><strong>${outcome(g, i, f.p.length)} ${whole(f.p[i])}</strong>${other ? ' <i class="fresh">배당과 다름</i>' : ''}</span></a>`;
+}
+function forecastCard(g) {
+  const f = forecast(g), soccer = g.sport === 'soccer', name = [g.home, g.away].map((t) => esc(t.name));
+  if (!f.p) {
+    const why = { league: '이 대회는 예측하지 않습니다. 서로 다른 리그 팀이 만나거나, 지난 경기로 시험했을 때 예측이 통한다고 확인되지 않은 대회입니다.', early: '시즌 초라 경기 수가 모자라 아직 예측할 수 없습니다.', failed: '시즌 성적을 받지 못해 예측할 수 없습니다. 잠시 뒤 새로고침해 주세요.', loading: '계산하는 중입니다.' }[f.why];
+    return `<section class="card" id="forecast"><h2>상황 예측</h2><p class="s dim">${why}</p></section>`;
+  }
+  const n = f.p.length, i = best(f.p), odds = g.mk[0].sides?.map((s) => s.p), other = odds && best(odds) !== i, rec = RECORD[g.sport];
+  const one = (x) => x.toFixed(1), who = (m) => m.who.slice(0, 3).map((x) => `${esc(x.name)}${x.sure ? '' : '(불확실)'}`).join(', ') + (m.who.length > 3 ? ` 외 ${m.who.length - 3}명` : '');
+  const text = {
+    power: ['시즌 전력', soccer ? f.power.map((v, k) => `${name[k]} 경기당 ${one(v[0])}골 넣고 ${one(v[1])}골 내줌`).join('<br>') : f.power.map((v, k) => `${name[k]} 경기당 ${signed(Number(one(v)))}점`).join('<br>')],
+    home: ['홈 이점', g.neutral ? '중립 경기장이라 없음' : `${name[0]} 홈 경기`],
+    tired: ['연속 경기', f.tired[0] || f.tired[1] ? `${name.filter((_, k) => f.tired[k]).join(', ')} 이틀 연속 경기` : '두 팀 모두 하루 이상 휴식'],
+    hurt: ['결장 선수', f.miss ? f.miss.map((m, k) => `${name[k]}: ${m.who.length ? who(m) : soccer ? '빠진 주전 없음' : '빠진 주요 득점원 없음'}`).join('<br>') : '결장 정보가 없어 반영하지 못함'],
+  };
+  const lean = (x) => (x.key === 'hurt' && !f.miss ? '<span class="dim">알 수 없음</span>' : x.gain < 0.005 ? '<span class="dim">영향 거의 없음</span>' : `${name[x.side]}<br><b>+${Math.max(1, Math.round(x.gain * 100))}%p</b>`);
+  const heads = n === 3 ? [`${name[0]} 승`, '무', `${name[1]} 승`] : name.map((x) => `${x} 승`);
+  return `<section class="card" id="forecast"><h2>상황 예측</h2>
+    <p class="lead"><b>${outcome(g, i, n)} ${whole(f.p[i])}</b>${other ? ' <i class="fresh">배당과 다름</i>' : ''}</p>
+    <p class="s dim">해외 배당을 쓰지 않고 팀 상황만으로 계산했습니다. 시즌 전력에는 지난 시즌 성적도 일부 들어갑니다.${f.p[i] < (n === 3 ? 0.45 : 0.55) ? ' 두 팀이 비슷해 어느 쪽도 자신하기 어렵습니다.' : ''}</p>
+    <table class="odd"><thead><tr><th scope="col"><span hidden>기준</span></th>${heads.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>
+      <tr><th scope="row">상황 예측</th>${f.p.map((p, k) => `<td>${k === i ? `<b>${whole(p)}</b>` : whole(p)}</td>`).join('')}</tr>
+      ${odds ? `<tr><th scope="row">해외 배당</th>${odds.map((p, k) => `<td>${k === best(odds) ? `<b>${whole(p)}</b>` : whole(p)}</td>`).join('')}</tr>` : ''}</tbody></table>
+    <h3>이렇게 본 이유</h3>
+    <table class="cmp why"><thead><tr><th scope="col">상황</th><th scope="col">내용</th><th scope="col">유리한 팀</th></tr></thead><tbody>${f.parts.map((x) => `<tr><th scope="row">${text[x.key][0]}</th><td>${text[x.key][1]}</td><td>${lean(x)}</td></tr>`).join('')}</tbody></table>
+    <p class="s">${rec}</p>
+    <p class="xs dim">${soccer ? '전술, 일정 부담, 감독 교체는' : g.sport === 'baseball' ? '선발 투수와 부상은' : '선수끼리의 상성과 경기 중 변수는'} 계산에 없습니다. 최근 5경기 승패는 시험해 보니 정확도를 높이지 않아 넣지 않았습니다. 경기 전에 결장 소식이 바뀌면 예측도 바뀝니다. 최소 배당은 이 예측이 아니라 해외 배당으로 계산합니다.</p></section>`;
+}
+
 // ── 배수 계산 ──
 const won = (n) => `${n.toLocaleString('ko-KR')}원`;
 function drawBar() {
@@ -128,7 +174,7 @@ function viewList(games) {
   html += rows.map((g) => {
     const m = g.mk[S.kind];
     return `<article class="card"><div class="row xs dim"><span>${esc(when(g))} · ${esc(g.league)}</span><span>${lineText(m.kind, m.line)}</span></div>
-      <a class="match" href="#g/${g.sport}/${esc(g.id)}">${versus(g)}${NEXT}</a>${sides(g, S.kind)}${hurtButton(g)}</article>`;
+      <a class="match" href="#g/${g.sport}/${esc(g.id)}">${versus(g)}${NEXT}</a>${sides(g, S.kind)}${forecastButton(g)}${hurtButton(g)}</article>`;
   }).join('');
   const iphone = /iPhone|iPad/.test(navigator.userAgent), installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   html += `<footer class="foot">${installed ? '' : `<p class="s dim">폰 홈 화면에 추가하면 앱처럼 열립니다. ${/KAKAOTALK/i.test(navigator.userAgent) ? `먼저 카카오톡 메뉴에서 ${iphone ? '‘Safari로 열기’' : '‘다른 브라우저로 열기’'}를 누르세요.` : iphone ? 'Safari에서 공유 버튼을 누르고 ‘홈 화면에 추가’를 고르세요.' : '브라우저 메뉴에서 ‘홈 화면에 추가’를 고르세요.'}</p>`}<p class="xs dim">베트맨과 관계없는 개인용 앱이며 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></footer>`;
@@ -176,10 +222,11 @@ function viewGame(games, id) {
     ${ladder(g, mi, m.ladder, m.names, '베트맨 기준점')}${ladder(g, mi, m.half, ['승', '패'], '무승부 없는 핸디캡')}</div>`).join('');
   const b = g.book, was = b.open?.ml?.p[0], now = b.ml?.p[0], diff = now - was;
   $('main').innerHTML = `<section class="card"><h2 class="match big">${versus(g)}</h2><p class="s dim">${esc(when(g))} 시작 · ${esc(g.league)} · 왼쪽이 홈팀</p>${g.sport === 'baseball' ? '' : '<p class="s dim">표의 숫자는 살 만한 최소 배당입니다. 누르면 담깁니다.</p>'}${hurtButton(g) || '<p class="s dim">이 리그는 결장·부상 정보를 제공하는 곳이 없습니다.</p>'}${markets}</section>
+    ${forecastCard(g)}
     <section class="card"><h2>최근 5경기</h2>${fiveTable(g.home)}${fiveTable(g.away)}</section>
     <section class="card"><h2>참고 정보</h2><table class="cmp"><thead><tr><th scope="col"><span hidden>항목</span></th><th scope="col">${esc(g.home.name)}</th><th scope="col">${esc(g.away.name)}</th></tr></thead><tbody>${info(g).map(([t, c]) => `<tr><th scope="row">${t}</th>${c}</tr>`).join('')}</tbody></table>
     ${Number.isFinite(diff) ? `<p class="s"><b>해외 배당 흐름</b><br>${esc(g.home.name)} 승리 확률이 처음 ${pct(was)}에서 지금 ${pct(now)}로 ${Math.abs(diff) < 0.005 ? '거의 그대로입니다.' : diff > 0 ? '올랐습니다.' : '내렸습니다.'}</p>` : ''}
-    <p class="xs dim">확률은 ${esc(b.name)} 배당에서 수수료를 뺀 값입니다.${g.sport === 'soccer' ? ' 핸디캡은 승무패와 언더오버 배당에 맞춘 예상 득점으로 환산했습니다.' : ''} 최근 성적과 참고 정보는 확률에 따로 더하지 않습니다.</p></section>`;
+    <p class="xs dim">확률은 ${esc(b.name)} 배당에서 수수료를 뺀 값입니다.${g.sport === 'soccer' ? ' 핸디캡은 승무패와 언더오버 배당에 맞춘 예상 득점으로 환산했습니다.' : ''} 최근 성적과 결장 정보는 이 확률에 따로 더하지 않습니다.</p></section>`;
 }
 
 function render(keep = false) {
@@ -232,7 +279,10 @@ async function update(sport, d) {
   if (sport === S.sport) { render(true); if ($('hurt').open) drawHurt(); }
   if (d.error && !d.games) return;
   // 최근 5경기는 요청이 많아 배당을 먼저 보여준 뒤 채운다
-  await loadRecent(sport, d.games).then((recent) => Object.assign(d, { recent, recentError: false }), () => { d.recentError = true; });
+  await Promise.all([
+    loadTables(d.games).then((t) => { d.tables = { ...d.tables, ...Object.fromEntries(Object.entries(t).filter(([l, v]) => v || !d.tables?.[l])) }; if (sport === S.sport) render(true); }),
+    loadRecent(sport, d.games).then((recent) => Object.assign(d, { recent, recentError: false }), () => { d.recentError = true; }),
+  ]);
   if (sport === S.sport) render(true);
 }
 

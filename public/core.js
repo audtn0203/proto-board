@@ -8,7 +8,7 @@ export function readNbaStats(json) {
   const rank = {}, out = {};
   for (const x of rows) {
     const r = (rank[x.team] = (rank[x.team] ?? 0) + 1);
-    out[x.id] = { core: r <= 3 || x.min >= 30, stat: `평균 ${x.pts.toFixed(1)}점 · ${Math.round(x.min)}분${r <= 3 ? ` · 팀 득점 ${r}위` : ''}` };
+    out[x.id] = { pts: x.pts, g: x.g, core: r <= 3 || x.min >= 30, stat: `평균 ${x.pts.toFixed(1)}점 · ${Math.round(x.min)}분${r <= 3 ? ` · 팀 득점 ${r}위` : ''}` };
   }
   return out;
 }
@@ -17,8 +17,8 @@ export function readNbaStats(json) {
 export function eplCore(p, club, events) {
   const rounds = events.filter((e) => e.finished && (!p.news_added || e.deadline_time < p.news_added)).length;
   if (!p.minutes || rounds < 3) return { core: false, stat: p.minutes ? '' : '올 시즌 출전 없음' };
-  const share = Math.min(1, p.minutes / (rounds * 90)), points = (x) => x.goals_scored + x.assists;
+  const share = Math.min(1, p.minutes / (rounds * 90)), season = Math.min(1, p.minutes / (events.filter((e) => e.finished).length * 90)), points = (x) => x.goals_scored + x.assists;
   const above = (f) => club.filter((x) => f(x) > f(p)).length;
   const core = share >= 0.5 && (share >= 0.85 || above((x) => x.now_cost) < 5 || (points(p) > 0 && above(points) < 3));
-  return { core, stat: [`출전 시간 ${Math.round(share * 100)}%`, p.goals_scored && `${p.goals_scored}골`, p.assists && `${p.assists}도움`].filter(Boolean).join(' · ') };
+  return { core, share: Math.round(season * 100) / 100, stat: [`출전 시간 ${Math.round(share * 100)}%`, p.goals_scored && `${p.goals_scored}골`, p.assists && `${p.assists}도움`].filter(Boolean).join(' · ') };
 }

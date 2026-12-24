@@ -111,3 +111,13 @@ dialog li{padding:10px 0;border-bottom:1px solid var(--line)}
 #slip li .icon{margin-right:-11px}
 em{display:inline-block;padding:0 6px;border-radius:4px;background:#7A1F12;color:#FFF;font-size:12.5px;font-style:normal;font-weight:700;line-height:1.6;white-space:nowrap}
 .fresh{display:inline-block;padding:0 6px;border-radius:4px;background:var(--warn);color:var(--warnink);font-size:12.5px;font-style:normal;font-weight:700;line-height:1.6}
+a.hurt{color:var(--ink);text-decoration:none}
+.hurt strong{color:var(--ink)}
+.lead{font-size:20px;line-height:1.4}
+.odd{width:100%;border-collapse:collapse;font-size:15px;table-layout:fixed}
+.odd th,.odd td{padding:8px 4px;border-top:1px solid var(--line);text-align:right;vertical-align:bottom;font-weight:400}
+.odd thead th{border:0;font-size:13px;color:var(--dim)}
+.odd th:first-child{width:26%;padding-left:0;text-align:left;color:var(--dim)}
+.odd td b{font-size:18px}
+.why th:first-child{width:21%}
+.why th:last-child,.why td:last-child{width:28%;padding-right:0;text-align:right}

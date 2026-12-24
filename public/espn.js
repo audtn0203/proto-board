@@ -3,6 +3,7 @@ import { decimalOdds, fair, threeWay, twoWay } from './analysis.js';
 import { readNbaStats } from './core.js';
 import { readEplAll, readEspn } from './injuries.js';
 import { MLB_KO, NBA_KO } from './players.js';
+import { TABLES, readTable } from './predict.js';
 import { byDay, byTeam } from './recent.js';
 import { LEAGUES, MLB, NBA, SOCCER } from './teams.js';
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports';
@@ -56,15 +57,20 @@ export function readScoreboard(json, sport) {
       const name = cfg.team(t.team) ?? t.team.shortDisplayName ?? t.team.displayName;
       return { id: t.team.id, name, full: cfg.full?.(t.team) ?? name, record: t.records?.[0]?.summary ?? '' };
     };
-    out.push({ id: e.id, sport, league, start: Date.parse(e.date), state: e.status.type.state, home: team(pick('home')), away: team(pick('away')), book, mk: cfg.markets(book) });
+    out.push({ id: e.id, sport, league, start: Date.parse(e.date), neutral: !!c.neutralSite, state: e.status.type.state, home: team(pick('home')), away: team(pick('away')), book, mk: cfg.markets(book) });
   }
   return out;
 }
 export async function loadGames(sport, now = Date.now()) {
   // 날짜 범위 조회는 거절되므로 하루씩 받는다
   const days = [...new Set(Array.from({ length: DAYS }, (_, n) => etDay(now + n * 864e5).replaceAll('-', '')))];
-  const all = (await Promise.all(days.map((d) => get(`${SPORTS[sport].path}/scoreboard?dates=${d}&limit=300`)))).flatMap((j) => readScoreboard(j, sport));
-  return [...new Map(all.map((g) => [g.id, g])).values()].filter((g) => g.state === 'pre' && g.start > now).sort((a, b) => a.start - b.start);
+  const boards = await Promise.all(days.map((d) => get(`${SPORTS[sport].path}/scoreboard?dates=${d}&limit=300`))), all = boards.flatMap((j) => readScoreboard(j, sport));
+  const games = [...new Map(all.map((g) => [g.id, g])).values()].filter((g) => g.state === 'pre' && g.start > now).sort((a, b) => a.start - b.start);
+  // 배당이 아직 없는 경기까지 봐서 바로 앞 경기 시각을 찾는다(연속 경기 확인용)
+  const times = {};
+  for (const e of boards.flatMap((j) => j.events ?? [])) if (!/POSTPONED|CANCELED/.test(e.status.type.name ?? '')) for (const t of e.competitions[0].competitors) (times[t.team.id] ??= []).push(Date.parse(e.date));
+  for (const g of games) g.prev = [g.home, g.away].map((t) => Math.max(0, ...(times[t.id] ?? []).filter((x) => x < g.start)));
+  return games;
 }
 
 export function readForm(json, teamId, start) {
@@ -88,13 +94,30 @@ export async function loadRecent(sport, games) {
   return byDay({ key, ids, short, dayOf: (t) => etDay(t).replaceAll('-', ''), fetchDay: (d) => get(`${path}/scoreboard?dates=${d}&limit=300`) });
 }
 
+// 상황 예측에 쓰는 이번·지난 시즌 순위표. 이번 시즌은 30분, 지난 시즌은 30일 동안 저장해 둔다.
+export async function loadTables(games, now = Date.now()) {
+  const out = {};
+  const table = async (path, season, ttl) => {
+    const key = `table-${path}-${season ?? 'now'}`;
+    try { const s = JSON.parse(localStorage.getItem(key)); if (now - s.at < ttl) return s.table; } catch { /* 새로 받는다 */ }
+    const r = await fetch(`https://site.api.espn.com/apis/v2/sports/${path}/standings${season ? `?season=${season}` : ''}`, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`순위표 ${r.status}`);
+    const t = readTable(await r.json());
+    try { localStorage.setItem(key, JSON.stringify({ at: now, table: t })); } catch { /* 저장이 안 되면 매번 받는다 */ }
+    return t;
+  };
+  await Promise.all([...new Set(games.map((g) => g.league))].filter((l) => TABLES[l]).map(async (l) => {
+    try { const cur = await table(TABLES[l], null, 18e5); out[l] = { now: cur, last: await table(TABLES[l], cur.season - 1, 2592e6) }; } catch { out[l] = null; }
+  }));
+  return out;
+}
 // 선수 기록은 하루에 한 번만 바뀌므로 6시간 동안 저장해 둔다
 async function nbaStats() {
-  try { const s = JSON.parse(localStorage.getItem('nba-stats')); if (Date.now() - s.at < 216e5) return s.stats; } catch { /* 새로 받는다 */ }
+  try { const s = JSON.parse(localStorage.getItem('nba-stats-2')); if (Date.now() - s.at < 216e5) return s.stats; } catch { /* 새로 받는다 */ }
   const r = await fetch('https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=1&limit=250&sort=offensive.avgPoints%3Adesc', { signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`기록 ${r.status}`);
   const stats = readNbaStats(await r.json());
-  try { localStorage.setItem('nba-stats', JSON.stringify({ at: Date.now(), stats })); } catch { /* 저장이 안 되면 매번 받는다 */ }
+  try { localStorage.removeItem('nba-stats'); localStorage.setItem('nba-stats-2', JSON.stringify({ at: Date.now(), stats })); } catch { /* 저장이 안 되면 매번 받는다 */ }
   return stats;
 }
 

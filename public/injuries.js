@@ -14,7 +14,7 @@ export function readEspn(json, names = new Map(), stats = {}) {
     const en = x.athlete?.displayName ?? '';
     const own = stats[x.athlete?.id ?? x.athlete?.links?.[0]?.href.match(/\/id\/(\d+)/)?.[1]];
     return {
-      core: !!own?.core, stat: own?.stat ?? '',
+      core: !!own?.core, stat: own?.stat ?? '', pts: own?.pts ?? 0, g: own?.g ?? 0, until: Date.parse(d.returnDate) || 0,
       name: names.get(en) ?? en, en, status: status(x.status), out: !/Day-To-Day|Questionable|Doubtful/.test(x.status),
       reason: part ? `${side}${PART[part] ?? part}${detail && detail !== part ? ` ${DETAIL[detail] ?? detail}` : ''}` : '',
       back: back ? `${back[1]}.${back[2]}` : '', late: !!back && Date.parse(d.returnDate) < Date.now() - 864e5, chance: null, date: Date.parse(x.date) || 0,
@@ -26,8 +26,10 @@ export function readEplNews(p) {
   const until = p.news.match(/(?:Expected back|until) (\d{1,2}) ([A-Z][a-z]{2})/), m = until ? MONTH.indexOf(until[2]) + 1 : 0;
   const what = p.news.split(' - ')[0].trim(), part = what.match(/^(.+?) (?:injury|problem|issue)$/i)?.[1] ?? what;
   const word = part && part[0].toUpperCase() + part.slice(1).toLowerCase();
+  // 소식에는 연도가 없으므로 소식이 나온 때 뒤로 가장 가까운 해로 본다
+  const base = Date.parse(p.date) || Date.now(), day = (y) => Date.UTC(y, m - 1, +until[1]), y = new Date(base).getUTCFullYear();
   return {
-    core: !!p.core, stat: p.stat ?? '',
+    core: !!p.core, stat: p.stat ?? '', share: p.share ?? 0, until: m ? (day(y) < base - 30 * 864e5 ? day(y + 1) : day(y)) : 0,
     name: EPL_KO.get(String(p.code)) ?? p.name, en: p.name, status: p.status, out: p.out, reason: /^Suspended/.test(what) ? '' : PART[word] ?? PART[part] ?? what,
     back: m ? `${String(m).padStart(2, '0')}.${until[1].padStart(2, '0')}` : '', chance: p.out ? null : p.chance, date: Date.parse(p.date) || 0,
   };

@@ -17,7 +17,7 @@ export function fair(list) {
   return q.map((x) => x / sum);
 }
 
-function cdf(z) { // 표준정규 누적분포 (Abramowitz-Stegun 26.2.17)
+export function cdf(z) { // 표준정규 누적분포 (Abramowitz-Stegun 26.2.17)
   const t = 1 / (1 + 0.2316419 * Math.abs(z));
   const q = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI)
     * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
