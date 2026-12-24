@@ -1,4 +1,5 @@
 import { SPORTS, hasInjuries, kst, loadForms, loadGames, loadInjuries, loadRecent } from './espn.js';
+import { diffInjuries } from './injuries.js';
 import { MAX, STAKE_MAX, load, option, payout, readOdds, same, save, sync, toggle, totals, two } from './slip.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +15,7 @@ const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.d
 
 const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null };
 const slip = load();
-const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, busy: null });
+const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, busy: null, fresh: {} });
 
 const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
@@ -55,7 +56,8 @@ function hurtButton(g) {
   if (!hasInjuries(g)) return '';
   const d = D(), n = (t) => { const l = hurtList(t), c = l.filter((p) => p.core).length; return `${esc(t.name)} ${l.length}명${c ? ` <em>핵심 ${c}</em>` : ''}`; };
   const text = d.injuries ? `${n(g.home)} · ${n(g.away)}` : d.injuriesError ? '받지 못함' : '불러오는 중';
-  return `<button type="button" class="hurt" data-hurt="${esc(g.id)}" aria-haspopup="dialog"><b>결장·부상</b><span>${text}</span></button>`;
+  const fresh = d.fresh[g.home.id] || d.fresh[g.away.id];
+  return `<button type="button" class="hurt" data-hurt="${esc(g.id)}" aria-haspopup="dialog"><b>결장·부상${fresh ? '<br><i class="fresh">새 소식</i>' : ''}</b><span>${text}</span></button>`;
 }
 function hurtRow(p) {
   const more = [p.reason, p.back && (p.status === '징계' ? `${p.back}까지` : p.late ? `복귀 예상일(${p.back}) 지남` : `복귀 예상 ${p.back}`), p.chance !== null && `출전 가능성 ${p.chance}%`].filter(Boolean).map(esc).join(' · ');
@@ -66,7 +68,7 @@ function drawHurt() {
   const box = $('hurt'), g = (D().games ?? []).find((x) => x.id === S.hurt), d = D();
   if (!g) { if (box.open) box.close(); return; }
   const y = box.querySelector('.body')?.scrollTop ?? 0;
-  const team = (t) => { const l = hurtList(t); return `<section><h3>${esc(t.name)} <span class="dim s" style="font-weight:400">${l.length}명</span></h3>${l.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : '<p class="s dim">알려진 결장·부상 선수가 없습니다.</p>'}</section>`; };
+  const team = (t) => { const l = hurtList(t); return `<section><h3>${esc(t.name)} <span class="dim s" style="font-weight:400">${l.length}명</span></h3>${d.fresh[t.id] ? `<p class="note"><b>방금 바뀜</b><br>${d.fresh[t.id].map(esc).join('<br>')}</p>` : ''}${l.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : '<p class="s dim">알려진 결장·부상 선수가 없습니다.</p>'}</section>`; };
   box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">결장·부상</h2><p class="xs dim">${d.injuriesAt ? `${Date.now() - d.injuriesAt > 432e5 ? `${kst(d.injuriesAt).date.replace('-', '.')} ` : ''}${kst(d.injuriesAt).time}에 확인` : '아직 확인하지 못함'}</p></div><div style="display:flex"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div></div>
     <div class="body">${d.injuriesError ? `<p class="note">${d.injuries ? '최신 정보를 받지 못해 이전 정보를 보여줍니다.' : '부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'}</p>` : d.injuriesAt && Date.now() - d.injuriesAt > 54e5 ? '<p class="note">1시간 30분 넘게 갱신되지 않은 정보입니다. 최신 소식을 따로 확인하세요.</p>' : ''}${d.injuries ? team(g.home) + team(g.away) : ''}<p class="xs dim">${!d.rated ? (S.sport === 'baseball' ? '' : '선수 기록을 받지 못해 핵심 선수를 표시하지 못했습니다. ') : S.sport === 'soccer' ? '핵심은 다치기 전까지 절반 넘게 뛴 선수 가운데 거의 전 경기에 나왔거나, 몸값이 팀 5위 안이거나, 골·도움이 팀 3위 안인 선수입니다. ' : '핵심은 평균 득점이 팀 3위 안이거나 평균 30분 이상 뛰는 선수입니다. '}선발 명단은 경기 직전에 바뀔 수 있습니다.</p></div>`;
   box.querySelector('.body').scrollTop = y;
@@ -188,6 +190,27 @@ function render(keep = false) {
   drawBar();
   if (keep) main.scrollTop = y;
 }
+// 새 부상 명단을 반영하고, 화면에 있는 팀에서 바뀐 점을 알린다. 달라진 게 있으면 true
+function applyInjuries(sport, d, r) {
+  if (r.at < d.injuriesAt) return false; // 늦게 도착한 옛 파일은 버린다
+  const names = new Map((d.games ?? []).flatMap((g) => [g.home, g.away]).map((t) => [t.id, t.name]));
+  const changes = d.injuries ? diffInjuries(d.injuries, r.teams).filter((c) => names.has(c.team)) : [];
+  for (const c of changes) d.fresh[c.team] = [...(d.fresh[c.team] ?? []), c.text].slice(-8);
+  Object.assign(d, { injuries: r.teams, injuriesAt: r.at, rated: r.rated, injuriesError: false });
+  if (changes.length && sport === S.sport) say(`부상 정보가 바뀌었습니다. ${names.get(changes[0].team)}: ${changes[0].text}${changes.length > 1 ? ` 외 ${changes.length - 1}건` : ''}`);
+  return changes.length > 0;
+}
+// EPL 부상 파일은 작아서 1분마다 따로 확인한다. NBA는 자료가 커서 배당과 함께 5분마다 받는다.
+async function pollInjuries() {
+  const sport = S.sport, d = D();
+  if (sport !== 'soccer' || document.hidden || d.busy || !d.games) return;
+  const r = await loadInjuries(sport).catch(() => null);
+  if (!r || d.busy) return;
+  const changed = applyInjuries(sport, d, r);
+  if (sport !== S.sport) return;
+  if (changed) render(true);
+  if ($('hurt').open) drawHurt();
+}
 // 배당과 부상 정보는 항상 같이 받는다. 한쪽이 실패해도 다른 쪽은 반영한다.
 // 종목마다 따로 받고, 이미 받는 중이면 그 결과를 같이 기다린다.
 function refresh() {
@@ -200,8 +223,8 @@ async function update(sport, d) {
   const now = Date.now();
   await Promise.all([
     loadGames(sport).then((games) => Object.assign(d, { games, at: Date.now(), error: false }), () => { d.error = true; }),
-    loadInjuries(sport).then((r) => Object.assign(d, { injuries: r.teams, injuriesAt: r.at, rated: r.rated, injuriesError: false }), () => { d.injuriesError = true; }),
-  ]);
+    loadInjuries(sport).then((r) => r, () => null),
+  ]).then(([, r]) => { if (r) applyInjuries(sport, d, r); else d.injuriesError = true; });
   for (const [id, x] of Object.entries(S.detail)) if (now - x.at > 18e5) delete S.detail[id];
   changeSlip(sync(slip.items, (k) => S.data[k]?.games));
   if ($('slip').open) { if ($('slip').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') drawTotals(); else drawSlip(); }
@@ -237,7 +260,7 @@ document.addEventListener('click', (e) => {
   if (sport) { S.sport = sport; S.league = ''; } else if (kind) S.kind = +kind; else if (sort) S.sort = sort; else return;
   render(!!kind);
   if (!kind) $('main').scrollTop = 0;
-  if (sport && Date.now() - D().at > 3e5) refresh();
+  if (sport) { if (Date.now() - D().at > 3e5) refresh(); else pollInjuries(); }
   const key = sport ? 'sport' : kind ? 'kind' : 'sort';
   document.querySelector(`[data-${key}="${b.dataset[key]}"]`).focus();
 });
@@ -259,12 +282,13 @@ $('slip').addEventListener('input', (e) => {
   changeSlip(slip.items); drawTotals();
 });
 $('slip').addEventListener('change', (e) => { if (e.target.id === 'stake') { e.target.value = slip.stake.toLocaleString('ko-KR'); e.target.removeAttribute('aria-invalid'); } });
-$('hurt').addEventListener('close', () => { const id = S.hurt; S.hurt = null; document.querySelector(`[data-hurt="${CSS.escape(id ?? '')}"]`)?.focus({ preventScroll: true }); });
+$('hurt').addEventListener('close', () => { const id = S.hurt, g = (D().games ?? []).find((x) => x.id === id); S.hurt = null; if (g && (D().fresh[g.home.id] || D().fresh[g.away.id])) { delete D().fresh[g.home.id]; delete D().fresh[g.away.id]; render(true); } document.querySelector(`[data-hurt="${CSS.escape(id ?? '')}"]`)?.focus({ preventScroll: true }); });
 let lastY = 0;
 $('main').addEventListener('scroll', () => { if (!location.hash.slice(1)) lastY = $('main').scrollTop; }, { passive: true });
 addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); if (Date.now() - D().at > 3e5) refresh(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - D().at > 3e5) refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (Date.now() - D().at > 3e5) refresh(); else pollInjuries(); });
 setInterval(() => { if (!document.hidden) refresh(); }, 3e5);
+setInterval(pollInjuries, 6e4);
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 render(); refresh();

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
 import { readBook, readForm, readScoreboard } from '../public/espn.js';
-import { readEplNews, readEspn } from '../public/injuries.js';
+import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
 import { readEpl } from '../epl.mjs';
 import { byDay, byTeam, lastFive, readResult } from '../public/recent.js';
 import { load, option, payout, readOdds, sync, toggle, totals, two } from '../public/slip.js';
@@ -138,4 +138,13 @@ test('휴식일: 그 사이에 잡힌 경기와 연기된 경기', () => {
   const list = [ev('2026-12-22T00:30Z', true, 'STATUS_FINAL'), ev('2026-12-26T00:30Z', false, 'STATUS_SCHEDULED')], at = Date.parse('2026-12-27T00:30Z');
   assert.equal(readForm({ events: list }, '1', at).rest, 0); assert.equal(readForm({ events: list }, '1', at).n, 1);
   assert.equal(readForm({ events: [list[0], ev('2026-12-26T00:30Z', false, 'STATUS_POSTPONED')] }, '1', at).rest, 4);
+});
+
+test('부상 명단이 바뀐 점 찾기', () => {
+  const p = (en, status, o = {}) => ({ en, name: en, status, reason: '무릎', back: '', chance: null, ...o });
+  const a = { 1: [p('A', '결장'), p('B', '출전 불투명', { chance: 50 }), p('C', '결장', { back: '01.02' }), p('D', '징계')] };
+  assert.deepEqual(diffInjuries(a, a), []);
+  const b = { 1: [p('A', '출전 불투명'), p('B', '출전 불투명', { chance: 75 }), p('C', '결장', { back: '01.10' })], 2: [p('E', '결장')] };
+  assert.deepEqual(diffInjuries(a, b).map((x) => x.team + x.text), ['1A 결장 → 출전 불투명', '1B 출전 가능성 75%로 변경', '1C 복귀 예상 01.10로 변경', '1D 명단에서 빠짐', '2E 결장 추가']);
+  assert.deepEqual(diffInjuries(a, { 1: [] }), []);
 });

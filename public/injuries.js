@@ -33,3 +33,21 @@ export function readEplNews(p) {
   };
 }
 export const readEplAll = (teams) => Object.fromEntries(Object.entries(teams).map(([id, l]) => [id, l.map(readEplNews).sort((a, b) => b.core - a.core || b.out - a.out)]));
+
+// 이전 명단과 새 명단을 비교해 바뀐 점을 { team, text } 로 돌려준다
+export function diffInjuries(before, after) {
+  const out = [], total = Object.values(after).reduce((n, l) => n + l.length, 0);
+  if (!total) return out; // 명단이 통째로 비면 제공처 오류로 보고 알리지 않는다
+  const detail = (p) => [p.reason, p.back, p.chance].join('|');
+  for (const team of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const old = new Map((before[team] ?? []).map((p) => [p.en, p])), now = new Map((after[team] ?? []).map((p) => [p.en, p]));
+    for (const [en, p] of now) {
+      const o = old.get(en);
+      if (!o) out.push({ team, text: `${p.name} ${p.status} 추가` });
+      else if (o.status !== p.status) out.push({ team, text: `${p.name} ${o.status} → ${p.status}` });
+      else if (detail(o) !== detail(p)) out.push({ team, text: `${p.name} ${p.back && p.back !== o.back ? `복귀 예상 ${p.back}로 변경` : p.chance !== o.chance && p.chance !== null ? `출전 가능성 ${p.chance}%로 변경` : '내용 변경'}` });
+    }
+    for (const [en, p] of old) if (!now.has(en)) out.push({ team, text: `${p.name} 명단에서 빠짐` });
+  }
+  return out;
+}
