@@ -97,8 +97,9 @@ export async function loadRecent(sport, games) {
 // 상황 예측에 쓰는 이번·지난 시즌 순위표. 이번 시즌은 30분, 지난 시즌은 30일 동안 저장해 둔다.
 export async function loadTables(games, now = Date.now()) {
   const out = {};
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('table-')) localStorage.removeItem(k); } catch { /* 저장 공간을 못 쓰는 브라우저 */ }
   const table = async (path, season, ttl) => {
-    const key = `table-${path}-${season ?? 'now'}`;
+    const key = `table2-${path}-${season ?? 'now'}`; // 순위표 모양을 바꾸면 숫자를 올린다
     try { const s = JSON.parse(localStorage.getItem(key)); if (now - s.at < ttl) return s.table; } catch { /* 새로 받는다 */ }
     const r = await fetch(`https://site.api.espn.com/apis/v2/sports/${path}/standings${season ? `?season=${season}` : ''}`, { signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error(`순위표 ${r.status}`);
