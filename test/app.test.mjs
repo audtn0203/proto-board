@@ -5,6 +5,7 @@ import { readBook, readForm, readScoreboard } from '../public/espn.js';
 import { readEplNews, readEspn } from '../public/injuries.js';
 import { readEpl } from '../epl.mjs';
 import { byDay, byTeam, lastFive, readResult } from '../public/recent.js';
+import { load, option, payout, readOdds, sync, toggle, totals, two } from '../public/slip.js';
 import { EPL_KO, MLB_KO, NBA_KO } from '../public/players.js';
 import { LEAGUES, MLB, NBA, SOCCER } from '../public/teams.js';
 
@@ -93,4 +94,24 @@ test('선수 한글 이름', () => {
   for (const m of [NBA_KO, MLB_KO, EPL_KO]) for (const [k, v] of m) assert.ok(k && /[가-힣]/.test(v), `${k}:${v}`);
   const r = readEspn({ injuries: [{ id: '1', injuries: [{ status: 'Out', athlete: { displayName: 'Stephen Curry' } }, { status: 'Out', athlete: { displayName: 'New Player' } }] }] }, NBA_KO)['1'];
   assert.deepEqual(r.map((x) => [x.name, x.en]), [['스테판 커리', 'Stephen Curry'], ['New Player', 'New Player']]);
+});
+
+test('배수 계산', () => {
+  const mk = (id, sport, b, f) => ({ id, sport, start: 2e12, home: { name: 'H' + id }, away: { name: 'A' + id }, book: b, mk: f(b) });
+  const a = mk('1', 'soccer', readBook(epl), threeWay), b = mk('2', 'basketball', readBook(nba), (x) => twoWay(x, true));
+  const w = option(a, 0, null, 0), h = option(b, 1, 6.5, 1), est = option(a, 1, -1, 2), half = option(a, 1, -1.5, 1), lad = option(b, 1, 4.5, 0);
+  near(w.odds, 2.2); assert.equal(w.est, false); assert.equal(h.odds, 1.89); assert.equal(h.name, '패');
+  assert.equal(est.est, true); assert.ok(est.odds < 1 / est.p && est.odds > 0.9 / est.p); assert.equal(half.name, '패'); assert.equal(lad.line, 4.5);
+  assert.equal(option(a, 1, -9, 0), null); assert.equal(option(a, 9, null, 0), null);
+  let s = toggle(toggle([], w), h); assert.equal(s.length, 2);
+  const t = totals(s, 0); near(t.mult, 2.2 * h.odds); near(t.p, w.p * h.p); near(t.need, 1.03 / t.p);
+  s = toggle(s, option(a, 0, null, 1)); assert.deepEqual(s.map((x) => x.name), ['무', '패']); // 같은 경기는 하나만
+  assert.equal(toggle(s, option(a, 0, null, 1)).length, 1);
+  s[0].mine = 3.8; near(totals(s, 0).mult, 3.8 * h.odds); assert.equal(totals(s, 0).mine, 1);
+  s = sync(s, (k) => (k === 'soccer' ? [a] : undefined)); assert.equal(s[0].mine, 3.8); assert.equal(s.length, 2);
+  assert.deepEqual([totals(s, 3e12).n, totals(s, 3e12).gone, totals(s, 3e12).mult], [0, 2, 0]);
+  const full = Array.from({ length: 10 }, (_, n) => ({ ...w, id: 'x' + n })); assert.equal(toggle(full, w), null);
+  assert.equal(two(1.1 * 1.1 * 1000), '1,210.00'); assert.equal(two(4.149999), '4.14'); assert.equal(payout(10000, 2.2 * 1.5), 33000);
+  assert.deepEqual(['1.85', '1,85', '', 'abc', '1', '0.5'].map(readOdds), [1.85, 1.85, null, null, null, null]);
+  assert.deepEqual(load().items, []);
 });

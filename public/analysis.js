@@ -39,7 +39,7 @@ const WDL = ['승', '무', '패'], WL = ['승', '패'], UO = ['언더', '오버'
 function market(kind, names, ref, ladder = []) {
   return { kind, names, line: ref?.line ?? null, sides: ref ? names.map((n, i) => side(n, ref.p[i], ref.odds?.[i])) : null, ladder };
 }
-const row = (line, p, names, same = false) => ({ line, same, need: names.map((_, i) => needOdds(p[i])) });
+const row = (line, p, names, same = false) => ({ line, same, p, need: names.map((_, i) => needOdds(p[i])) });
 
 // 농구·야구. 농구만 기준점이 다를 때의 표를 만든다. 야구는 득점 분포가 정규분포와 달라 환산하지 않는다.
 export function twoWay(book, ladders) {
