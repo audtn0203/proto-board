@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
+import { contrast, distance, paint, tone } from '../public/colors.js';
 import { fromSummary, headToHead, readBook, readForm, readScoreboard } from '../public/espn.js';
 import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
 import { readEpl } from '../epl.mjs';
@@ -185,4 +186,18 @@ test('상대전적: 두 팀의 경기만, 홈팀 기준, 최신부터', () => {
   assert.deepEqual(headToHead(l, g).map((x) => [x.home, x.me, x.op, x.r]), [[false, 90, 100, '패'], [true, 100, 90, '승']]);
   const s = fromSummary({ seasonseries: [{ type: 'head-to-head', events: [{ id: '8', uid: 's:600~l:19834~e:8', date: '2026-07-01T15:00:00Z', statusType: { completed: true }, competitors: [{ homeAway: 'home', team: { id: '1' }, score: '3' }, { homeAway: 'away', team: { id: '2' }, score: '0' }] }, { id: '9', uid: 's:600~l:700~e:9', date: '2026-02-01T15:00:00Z', statusType: { completed: true, name: 'STATUS_FINAL_PEN' }, competitors: [{ homeAway: 'home', team: { id: '2' }, score: '1' }, { homeAway: 'away', team: { id: '1' }, score: '1' }] }] }] });
   assert.deepEqual(headToHead(s, g).map((x) => [x.home, x.me, x.op, x.r, x.extra]), [[false, 1, 1, '무', true]]); assert.deepEqual(fromSummary({}), []);
+});
+test('팀 색: 두 팀이 나뉘어 보이고 글자가 읽힘', () => {
+  const raw = ['0606fa', '0000fa', 'f42727', 'ffff00', 'ffffff', '000000', '00ffff', '048a28', 'fe2a9b', '87cced', 'c8102e', '7c2c3b', undefined];
+  for (const sport of ['basketball', 'soccer', 'baseball']) for (const [i, a] of raw.entries()) for (const [j, b] of raw.entries()) {
+    const { home, away } = paint({ sport, home: { id: String(i + 1), colors: [a, 'ffffff'] }, away: { id: String(j + 1), colors: [b, a] } });
+    for (const x of [home, away]) assert.ok(contrast(x.bg, x.ink) >= 4.5, `${sport} ${i} ${j} 글자`);
+    assert.ok(distance(home.bg, away.bg) >= 0.16, `${sport} ${i} ${j} 색 차이`);
+  }
+  assert.equal(tone('ffffff'), null); assert.equal(tone('x'), null); assert.equal(paint({ sport: 'basketball', home: { id: '18' }, away: { id: '24' } }).home.bg, '#F47B30');
+});
+test('최근 10경기: NBA컵 결승은 공식 순위처럼 뺌', () => {
+  const ev = (d, me, op, headline) => ({ date: `2026-12-${d}T01:00Z`, competitions: [{ status: { type: { completed: true } }, notes: headline ? [{ headline }] : [], competitors: [{ team: { id: '24' }, score: { value: me } }, { team: { id: '2' }, score: { value: op } }] }] });
+  const f = readForm({ events: [ev('09', 100, 90, 'NBA Cup - Semifinals'), ev('12', 80, 90, 'NBA Cup Championship'), ev('14', 100, 95)] }, '24', Date.parse('2026-12-15T01:00Z'));
+  assert.deepEqual([f.n, f.wins], [2, 2]); assert.equal(f.rest, 0);
 });

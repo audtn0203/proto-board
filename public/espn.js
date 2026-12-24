@@ -55,7 +55,7 @@ export function readScoreboard(json, sport) {
     if (!league || !pick('home') || !pick('away') || !(book?.ml || book?.spread || book?.total)) continue;
     const team = (t) => {
       const name = cfg.team(t.team) ?? t.team.shortDisplayName ?? t.team.displayName;
-      return { id: t.team.id, name, full: cfg.full?.(t.team) ?? name, record: t.records?.[0]?.summary ?? '' };
+      return { id: t.team.id, name, full: cfg.full?.(t.team) ?? name, record: t.records?.[0]?.summary ?? '', colors: [t.team.color, t.team.alternateColor] };
     };
     out.push({ id: e.id, sport, league, start: Date.parse(e.date), neutral: !!c.neutralSite, state: e.status.type.state, home: team(pick('home')), away: team(pick('away')), book, mk: cfg.markets(book) });
   }
@@ -76,7 +76,8 @@ export async function loadGames(sport, now = Date.now()) {
 export function readForm(json, teamId, start) {
   const done = (json.events ?? []).filter((e) => e.competitions[0].status.type.completed && Date.parse(e.date) < start)
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-  const last = done.slice(-10).map((e) => {
+  // NBA컵 결승은 공식 순위에 들지 않는다. 상황 예측이 쓰는 순위표와 최근 10경기를 맞춘다
+  const last = done.filter((e) => !e.competitions[0].notes?.some((n) => /NBA Cup.*Championship/i.test(n.headline))).slice(-10).map((e) => {
     const t = e.competitions[0].competitors, me = t.find((x) => x.team.id === teamId), op = t.find((x) => x.team.id !== teamId);
     return me.score.value - op.score.value;
   });
