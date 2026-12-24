@@ -6,6 +6,7 @@ import { readEplNews, readEspn } from '../public/injuries.js';
 import { readEpl } from '../epl.mjs';
 import { byDay, byTeam, lastFive, readResult } from '../public/recent.js';
 import { load, option, payout, readOdds, sync, toggle, totals, two } from '../public/slip.js';
+import { eplCore, readNbaStats } from '../public/core.js';
 import { EPL_KO, MLB_KO, NBA_KO } from '../public/players.js';
 import { LEAGUES, MLB, NBA, SOCCER } from '../public/teams.js';
 
@@ -114,4 +115,20 @@ test('배수 계산', () => {
   assert.equal(two(1.1 * 1.1 * 1000), '1,210.00'); assert.equal(two(4.149999), '4.14'); assert.equal(payout(10000, 2.2 * 1.5), 33000);
   assert.deepEqual(['1.85', '1,85', '', 'abc', '1', '0.5'].map(readOdds), [1.85, 1.85, null, null, null, null]);
   assert.deepEqual(load().items, []);
+});
+
+test('핵심 선수: NBA', () => {
+  const pl = (id, g, min, pts, teamId = '1') => ({ athlete: { id, teamId }, categories: [{ name: 'general', values: [g, min] }, { name: 'offensive', values: [pts] }] });
+  const st = readNbaStats({ categories: [{ name: 'general', names: ['gamesPlayed', 'avgMinutes'] }, { name: 'offensive', names: ['avgPoints'] }], athletes: [pl('a', 20, 34, 27.14), pl('b', 20, 31, 20), pl('c', 20, 25, 15), pl('d', 20, 32, 9), pl('e', 20, 20, 8), pl('f', 2, 30, 40), pl('g', 20, 22, 7, '2')] });
+  assert.deepEqual(Object.entries(st).map(([k, v]) => k + +v.core).join(' '), 'a1 b1 c1 d1 e0 g1'); assert.equal(st.a.stat, '평균 27.1점 · 34분 · 팀 득점 1위');
+  const inj = (id, status) => ({ status, athlete: { displayName: id, links: [{ href: `https://www.espn.com/nba/player/_/id/${id}/x` }] } });
+  const l = readEspn({ injuries: [{ id: '1', injuries: [inj('9', 'Out'), inj('8', 'Day-To-Day')] }] }, new Map(), { 8: { core: true, stat: 'x' } })['1'];
+  assert.deepEqual(l.map((x) => [x.name, x.core]), [['8', true], ['9', false]]);
+});
+test('핵심 선수: EPL', () => {
+  const ev = Array.from({ length: 10 }, (_, i) => ({ finished: i < 9, deadline_time: `2026-09-${String(i + 1).padStart(2, '0')}` }));
+  const p = (minutes, now_cost = 40, goals_scored = 0, assists = 0, news_added = '2026-12-01') => ({ minutes, now_cost, goals_scored, assists, news_added });
+  const club = Array.from({ length: 10 }, (_, i) => p(500, 60 + i, 5 + i, 0)), c = (x) => eplCore(x, [...club, x], ev);
+  assert.equal(c(p(810)).core, true); assert.equal(c(p(500)).core, false); assert.equal(c(p(500, 99)).core, true); assert.equal(c(p(500, 40, 20)).core, true); assert.equal(c(p(200, 99, 20)).core, false);
+  assert.equal(c(p(0)).stat, '올 시즌 출전 없음'); assert.equal(c(p(360, 40, 1, 2, '2026-09-05')).stat, '출전 시간 100% · 1골 · 2도움');
 });

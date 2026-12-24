@@ -14,7 +14,7 @@ const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.d
 
 const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null, busy: false };
 const slip = load();
-const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, recent: null, recentError: false });
+const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false });
 
 const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
@@ -53,14 +53,14 @@ function fiveTable(t) {
 const hurtList = (t) => D().injuries?.[t.id] ?? [];
 function hurtButton(g) {
   if (!hasInjuries(g)) return '';
-  const d = D(), n = (t) => `${esc(t.name)} ${hurtList(t).length}명`;
+  const d = D(), n = (t) => { const l = hurtList(t), c = l.filter((p) => p.core).length; return `${esc(t.name)} ${l.length}명${c ? ` <em>핵심 ${c}</em>` : ''}`; };
   const text = d.injuries ? `${n(g.home)} · ${n(g.away)}` : d.injuriesError ? '받지 못함' : '불러오는 중';
   return `<button type="button" class="hurt" data-hurt="${esc(g.id)}" aria-haspopup="dialog"><b>결장·부상</b><span>${text}</span></button>`;
 }
 function hurtRow(p) {
   const more = [p.reason, p.back && (p.status === '징계' ? `${p.back}까지` : `복귀 예상 ${p.back}`), p.chance !== null && `출전 가능성 ${p.chance}%`].filter(Boolean).map(esc).join(' · ');
   const fresh = Date.now() - p.date < 864e5;
-  return `<li><div class="row"><span><b>${esc(p.name)}</b>${p.en !== p.name ? ` <span class="xs dim">${esc(p.en)}</span>` : ''}</span><span class="tag ${p.out ? 'out' : ''}">${esc(p.status)}</span></div><p class="s dim">${more || '사유 미공개'}</p><p class="xs dim">${p.date ? `${kst(p.date).date.replace('-', '.')} 소식` : ''}${fresh ? ' <b class="new">24시간 안에 바뀜</b>' : ''}</p></li>`;
+  return `<li><div class="row"><span>${p.core ? '<em>핵심</em> ' : ''}<b>${esc(p.name)}</b>${p.en !== p.name ? ` <span class="xs dim">${esc(p.en)}</span>` : ''}</span><span class="tag ${p.out ? 'out' : ''}">${esc(p.status)}</span></div><p class="s dim">${more || '사유 미공개'}</p>${p.stat ? `<p class="s">${esc(p.stat)}</p>` : ''}<p class="xs dim">${p.date ? `${kst(p.date).date.replace('-', '.')} 소식` : ''}${fresh ? ' <b class="new">24시간 안에 바뀜</b>' : ''}</p></li>`;
 }
 function drawHurt() {
   const box = $('hurt'), g = (D().games ?? []).find((x) => x.id === S.hurt), d = D();
@@ -68,7 +68,7 @@ function drawHurt() {
   const y = box.querySelector('.body')?.scrollTop ?? 0;
   const team = (t) => { const l = hurtList(t); return `<section><h3>${esc(t.name)} <span class="dim s" style="font-weight:400">${l.length}명</span></h3>${l.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : '<p class="s dim">알려진 결장·부상 선수가 없습니다.</p>'}</section>`; };
   box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">결장·부상</h2><p class="xs dim">${d.injuriesAt ? `${Date.now() - d.injuriesAt > 432e5 ? `${kst(d.injuriesAt).date.replace('-', '.')} ` : ''}${kst(d.injuriesAt).time}에 확인` : '아직 확인하지 못함'}</p></div><div style="display:flex"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${S.busy ? 'disabled' : ''}>${RELOAD}</button><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div></div>
-    <div class="body">${d.injuriesError ? `<p class="note">${d.injuries ? '최신 정보를 받지 못해 이전 정보를 보여줍니다.' : '부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'}</p>` : d.injuriesAt && Date.now() - d.injuriesAt > 108e5 ? '<p class="note">3시간 넘게 갱신되지 않은 정보입니다. 최신 소식을 따로 확인하세요.</p>' : ''}${d.injuries ? team(g.home) + team(g.away) : ''}<p class="xs dim">선발 명단은 경기 직전에 바뀔 수 있습니다.</p></div>`;
+    <div class="body">${d.injuriesError ? `<p class="note">${d.injuries ? '최신 정보를 받지 못해 이전 정보를 보여줍니다.' : '부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'}</p>` : d.injuriesAt && Date.now() - d.injuriesAt > 54e5 ? '<p class="note">1시간 30분 넘게 갱신되지 않은 정보입니다. 최신 소식을 따로 확인하세요.</p>' : ''}${d.injuries ? team(g.home) + team(g.away) : ''}<p class="xs dim">${!d.rated ? (S.sport === 'baseball' ? '' : '선수 기록을 받지 못해 핵심 선수를 표시하지 못했습니다. ') : S.sport === 'soccer' ? '핵심은 다치기 전까지 절반 넘게 뛴 선수 가운데 거의 전 경기에 나왔거나, 몸값이 팀 5위 안이거나, 골·도움이 팀 3위 안인 선수입니다. ' : '핵심은 평균 득점이 팀 3위 안이거나 평균 30분 이상 뛰는 선수입니다. '}선발 명단은 경기 직전에 바뀔 수 있습니다.</p></div>`;
   box.querySelector('.body').scrollTop = y;
 }
 
@@ -194,7 +194,7 @@ async function refresh() {
   S.busy = true;
   await Promise.all([
     loadGames(sport).then((games) => Object.assign(d, { games, at: Date.now(), error: false }), () => { d.error = true; }),
-    loadInjuries(sport).then((r) => Object.assign(d, { injuries: r.teams, injuriesAt: r.at, injuriesError: false }), () => { d.injuriesError = true; }),
+    loadInjuries(sport).then((r) => Object.assign(d, { injuries: r.teams, injuriesAt: r.at, rated: r.rated, injuriesError: false }), () => { d.injuriesError = true; }),
   ]);
   for (const [id, x] of Object.entries(S.detail)) if (now - x.at > 18e5) delete S.detail[id];
   S.busy = false;

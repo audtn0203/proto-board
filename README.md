@@ -30,7 +30,8 @@ The Odds API(가입과 키 필요)에는 K리그1, KBO, NPB가 있다. KBL, WKBL
 배당을 받을 때(앱을 열 때, 5분마다, 새로고침 버튼) 같이 받는다. 한쪽이 실패해도 다른 쪽은 갱신된다.
 
 - NBA, MLB: ESPN
-- EPL: 프리미어리그 공식 판타지 데이터. 브라우저에서 직접 받을 수 없어 이 PC에서는 `serve.mjs`가, 인터넷 주소에서는 GitHub 자동 작업이 30분마다 대신 받는다(`epl.mjs`). 3시간 넘게 갱신되지 않으면 앱이 알린다.
+- EPL: 프리미어리그 공식 판타지 데이터. 브라우저에서 직접 받을 수 없어 이 PC에서는 `serve.mjs`가, 인터넷 주소에서는 GitHub 자동 작업이 약 15분마다 대신 받는다(`epl.mjs`, `.github/workflows/refresh.yml`). 1시간 30분 넘게 갱신되지 않으면 앱이 알린다.
+- 핵심 선수 표시: 기준은 `public/core.js`에 있다. NBA는 득점과 출전 시간, EPL은 출전 비율·몸값·골과 도움을 본다. 확률에는 반영하지 않는다.
 - 그 밖의 축구 리그: 출처를 찾지 못해 버튼을 보여주지 않는다.
 
 확률에는 따로 반영하지 않는다.
@@ -55,4 +56,4 @@ The Odds API(가입과 키 필요)에는 K리그1, KBO, NPB가 있다. KBL, WKBL
 
 ## 인터넷에 올리기
 
-`main` 브랜치에 올리면 `.github/workflows/deploy.yml`이 테스트하고 `build.mjs`로 `dist`를 만들어 GitHub Pages에 올린다. 60일 동안 저장소에 변경이 없으면 GitHub가 30분 자동 갱신을 끈다. 그때는 저장소의 Actions 탭에서 다시 켠다.
+`main` 브랜치에 올리면 `.github/workflows/deploy.yml`이 테스트하고 `build.mjs`로 `dist`를 만들어 GitHub Pages에 올린다. 부상 정보 갱신은 한 번 끝날 때마다 다음 실행을 부르며 이어진다. 대기 시간 15분은 저장소 설정의 `refresh-wait` 환경에 있다. 멈추면 Actions 탭의 "부상 정보 갱신"에서 다시 실행한다. 60일 동안 저장소에 변경이 없으면 GitHub가 예약 실행을 끌 수 있다.

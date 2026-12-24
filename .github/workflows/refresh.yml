@@ -1,0 +1,35 @@
+# EPL 부상 정보를 약 15분마다 새로 올린다.
+# GitHub 예약 실행은 몇 시간씩 밀려서, 한 번 끝날 때마다 다음 실행을 부른다.
+# 15분은 refresh-wait 환경의 대기 시간이라 기다리는 동안 서버를 쓰지 않는다.
+# 실패하면 이어 부르지 않고, 다음 예약 실행이 다시 시작한다.
+name: 부상 정보 갱신
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: refresh-wait
+    steps:
+      - run: echo 시작
+  deploy:
+    needs: wait
+    uses: ./.github/workflows/deploy.yml
+  next:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh workflow run refresh.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

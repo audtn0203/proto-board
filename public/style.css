@@ -109,3 +109,4 @@ dialog li{padding:10px 0;border-bottom:1px solid var(--line)}
 #slip li label{flex:none;display:grid;gap:2px;text-align:right}
 #slip li input{width:104px;font-size:16px}
 #slip li .icon{margin-right:-11px}
+em{display:inline-block;padding:0 6px;border-radius:4px;background:#7A1F12;color:#FFF;font-size:12.5px;font-style:normal;font-weight:700;line-height:1.6;white-space:nowrap}

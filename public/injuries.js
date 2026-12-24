@@ -6,18 +6,20 @@ const DETAIL = { Tendinitis: '건염', Fracture: '골절', Strain: '근육 손�
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const known = (x) => (x && x !== 'Not Specified' ? x : '');
 
-export function readEspn(json, names = new Map()) {
+export function readEspn(json, names = new Map(), stats = {}) {
   const status = (s) => ({ Out: '결장', 'Day-To-Day': '당일 결정', Questionable: '출전 불투명', Doubtful: '출전 불투명', Suspension: '징계' })[s] ?? (/^(\d+)-Day-IL$/.test(s) ? `${s.match(/\d+/)[0]}일 부상자 명단` : s);
   return Object.fromEntries((json.injuries ?? []).map((t) => [t.id, (t.injuries ?? []).map((x) => {
     const d = x.details ?? {}, part = known(d.type), side = { Left: '왼쪽 ', Right: '오른쪽 ' }[d.side] ?? '', detail = known(d.detail);
     const back = d.returnDate?.match(/^\d{4}-(\d\d)-(\d\d)/);
     const en = x.athlete?.displayName ?? '';
+    const own = stats[x.athlete?.id ?? x.athlete?.links?.[0]?.href.match(/\/id\/(\d+)/)?.[1]];
     return {
+      core: !!own?.core, stat: own?.stat ?? '',
       name: names.get(en) ?? en, en, status: status(x.status), out: !/Day-To-Day|Questionable|Doubtful/.test(x.status),
       reason: part ? `${side}${PART[part] ?? part}${detail && detail !== part ? ` ${DETAIL[detail] ?? detail}` : ''}` : '',
       back: back ? `${back[1]}.${back[2]}` : '', chance: null, date: Date.parse(x.date) || 0,
     };
-  }).sort((a, b) => b.out - a.out || b.date - a.date)]));
+  }).sort((a, b) => b.core - a.core || b.out - a.out || b.date - a.date)]));
 }
 
 export function readEplNews(p) {
@@ -25,8 +27,9 @@ export function readEplNews(p) {
   const what = p.news.split(' - ')[0].trim(), part = what.match(/^(.+?) (?:injury|problem|issue)$/i)?.[1] ?? what;
   const word = part && part[0].toUpperCase() + part.slice(1).toLowerCase();
   return {
+    core: !!p.core, stat: p.stat ?? '',
     name: EPL_KO.get(String(p.code)) ?? p.name, en: p.name, status: p.status, out: p.out, reason: /^Suspended/.test(what) ? '' : PART[word] ?? PART[part] ?? what,
     back: m ? `${String(m).padStart(2, '0')}.${until[1].padStart(2, '0')}` : '', chance: p.out ? null : p.chance, date: Date.parse(p.date) || 0,
   };
 }
-export const readEplAll = (teams) => Object.fromEntries(Object.entries(teams).map(([id, l]) => [id, l.map(readEplNews).sort((a, b) => b.out - a.out)]));
+export const readEplAll = (teams) => Object.fromEntries(Object.entries(teams).map(([id, l]) => [id, l.map(readEplNews).sort((a, b) => b.core - a.core || b.out - a.out)]));

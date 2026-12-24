@@ -1,5 +1,6 @@
 // ESPN 공개 데이터: 일정, 해외 배당(DraftKings), 최근 경기, 부상자
 import { decimalOdds, fair, threeWay, twoWay } from './analysis.js';
+import { readNbaStats } from './core.js';
 import { readEplAll, readEspn } from './injuries.js';
 import { MLB_KO, NBA_KO } from './players.js';
 import { byDay, byTeam } from './recent.js';
@@ -86,14 +87,28 @@ export async function loadRecent(sport, games) {
   return byDay({ key, ids, short, dayOf: (t) => etDay(t).replaceAll('-', ''), fetchDay: (d) => get(`${path}/scoreboard?dates=${d}&limit=300`) });
 }
 
+// 선수 기록은 하루에 한 번만 바뀌므로 6시간 동안 저장해 둔다
+async function nbaStats() {
+  try { const s = JSON.parse(localStorage.getItem('nba-stats')); if (Date.now() - s.at < 216e5) return s.stats; } catch { /* 새로 받는다 */ }
+  const r = await fetch('https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=1&limit=250&sort=offensive.avgPoints%3Adesc', { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`기록 ${r.status}`);
+  const stats = readNbaStats(await r.json());
+  try { localStorage.setItem('nba-stats', JSON.stringify({ at: Date.now(), stats })); } catch { /* 저장이 안 되면 매번 받는다 */ }
+  return stats;
+}
+
 // 결장·부상. 축구는 EPL만 받을 수 있다. 결과: { at: 받은 시각, teams: { 팀번호: [선수...] } }, 목록에 없는 팀은 부상자 없음
 export const hasInjuries = (g) => g.sport !== 'soccer' || g.league === 'EPL';
 export async function loadInjuries(sport) {
-  if (sport !== 'soccer') return { at: Date.now(), teams: readEspn(await get(`${SPORTS[sport].path}/injuries`), SPORTS[sport].players) };
+  if (sport !== 'soccer') {
+    // 기록을 못 받아도 부상 명단은 보여준다
+    const [list, stats] = await Promise.all([get(`${SPORTS[sport].path}/injuries`), sport === 'basketball' ? nbaStats().catch(() => null) : null]);
+    return { at: Date.now(), teams: readEspn(list, SPORTS[sport].players, stats ?? {}), rated: !!stats };
+  }
   const r = await fetch('api/epl-injuries.json', { cache: 'no-cache', signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`EPL ${r.status}`);
   const j = await r.json();
-  return { at: j.at, teams: readEplAll(j.teams) };
+  return { at: j.at, teams: readEplAll(j.teams), rated: true };
 }
 export async function loadForms(g) {
   const path = SPORTS[g.sport].path;
