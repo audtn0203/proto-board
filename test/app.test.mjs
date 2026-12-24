@@ -153,7 +153,7 @@ test('부상 명단이 바뀐 점 찾기', () => {
 test('상황 예측: 순위표 읽기', () => {
   const e = (id, o) => ({ team: { id }, stats: Object.entries(o).map(([name, value]) => ({ name, value })) });
   const t = readTable({ children: [{ standings: { season: 2027, entries: [e('1', { wins: 6, losses: 4, pointsFor: 1100, pointsAgainst: 1000 })] } }, { standings: { season: 2027, entries: [e('2', { gamesPlayed: 0, pointsFor: 0, pointsAgainst: 0 })] } }] });
-  assert.deepEqual(t, { season: 2027, teams: { 1: { n: 10, f: 110, a: 100 } } });
+  assert.deepEqual(t, { season: 2027, teams: { 1: { n: 10, f: 110, a: 100, w: 0.6, l10: null } } });
   assert.ok(Object.keys(TABLES).every((l) => ['NBA', 'MLB', ...LEAGUES.values?.() ?? Object.values(LEAGUES)].includes(l)));
 });
 test('상황 예측: 확률과 이유', () => {
@@ -172,6 +172,8 @@ test('상황 예측: 결장 가능성', () => {
   assert.equal(absence(p({}), at), 1); assert.equal(absence(p({ until: at - 1 }), at), 0.5); assert.equal(absence(p({ until: at - 1, late: true }), at), 1);
   assert.equal(absence(p({ status: '징계', until: at }), at), 0); assert.equal(absence(p({ status: '징계', until: at + 1 }), at), 1);
   assert.equal(absence(p({ out: false, chance: 75 }), at), 0.25);
+  const t = (l10) => ({ n: 20, f: 110, a: 110, w: 0.5, l10 }), hot = predict({ g: { sport: 'basketball', start: at, neutral: true, home: { id: '1' }, away: { id: '2' } }, now: { teams: { 1: t([8, 2]), 2: t([5, 5]) } }, last: null });
+  assert.ok(hot.p[0] > 0.52 && hot.p[0] < 0.56); assert.equal(hot.parts.find((x) => x.key === 'form').side, 0);
   near(missing([p({ pts: 20, g: 10 }), p({ pts: 6, g: 20 })], 'basketball', 20, at).total, 6);
   assert.equal(readEplNews({ news: 'Knee injury - Expected back 02 Jan', status: '결장', out: true, name: 'a', code: 1, date: '2026-12-14T00:00Z' }).until, Date.parse('2027-01-02'));
 });

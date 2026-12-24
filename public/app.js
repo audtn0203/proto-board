@@ -103,6 +103,7 @@ function forecastCard(g) {
   const text = {
     power: ['시즌 전력', soccer ? f.power.map((v, k) => `${name[k]} 경기당 ${one(v[0])}골 넣고 ${one(v[1])}골 내줌`).join('<br>') : f.power.map((v, k) => `${name[k]} 경기당 ${signed(Number(one(v)))}점`).join('<br>')],
     home: ['홈 이점', g.neutral ? '중립 경기장이라 없음' : `${name[0]} 홈 경기`],
+    form: ['최근 10경기', f.form.map(([l, w], k) => `${name[k]} ${l ? `${l[0]}승 ${l[1]}패` : '기록 없음'} <span class="dim">(시즌 승률 ${whole(w)})</span>`).join('<br>')],
     tired: ['연속 경기', f.tired[0] || f.tired[1] ? `${name.filter((_, k) => f.tired[k]).join(', ')} 이틀 연속 경기` : '두 팀 모두 하루 이상 휴식'],
     hurt: ['결장 선수', f.miss ? f.miss.map((m, k) => `${name[k]}: ${m.who.length ? who(m) : soccer ? '빠진 주전 없음' : '빠진 주요 득점원 없음'}`).join('<br>') : '결장 정보가 없어 반영하지 못함'],
   };
@@ -117,7 +118,7 @@ function forecastCard(g) {
     <h3>이렇게 본 이유</h3>
     <table class="cmp why"><thead><tr><th scope="col">상황</th><th scope="col">내용</th><th scope="col">유리한 팀</th></tr></thead><tbody>${f.parts.map((x) => `<tr><th scope="row">${text[x.key][0]}</th><td>${text[x.key][1]}</td><td>${lean(x)}</td></tr>`).join('')}</tbody></table>
     <p class="s">${rec}</p>
-    <p class="xs dim">${soccer ? '전술, 일정 부담, 감독 교체는' : g.sport === 'baseball' ? '선발 투수와 부상은' : '선수끼리의 상성과 경기 중 변수는'} 계산에 없습니다. 최근 5경기 승패는 시험해 보니 정확도를 높이지 않아 넣지 않았습니다. 경기 전에 결장 소식이 바뀌면 예측도 바뀝니다. 최소 배당은 이 예측이 아니라 해외 배당으로 계산합니다.</p></section>`;
+    <p class="xs dim">${soccer ? '전술, 일정 부담, 감독 교체는' : g.sport === 'baseball' ? '선발 투수와 부상은' : '선수끼리의 상성과 경기 중 변수는'} 계산에 없습니다. ${g.sport === 'basketball' ? '최근 5경기만의 승패와 상대전적은' : '최근 경기 흐름과 상대전적은'} 지난 경기에서 영향이 확인되지 않아 넣지 않았습니다. 경기 전에 결장 소식이 바뀌면 예측도 바뀝니다. 최소 배당은 이 예측이 아니라 해외 배당으로 계산합니다.</p></section>`;
 }
 
 // ── 배수 계산 ──

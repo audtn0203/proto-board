@@ -1,23 +1,24 @@
-// 상황 예측: 배당을 전혀 쓰지 않고 시즌 전력, 홈 이점, 연속 경기, 결장 선수로 승패 확률을 낸다.
-// 계수는 지난 경기로 맞췄다(README의 '상황 예측' 참고). 최근 5경기 흐름은 넣어도 정확도가 나아지지 않아 뺐다.
+// 상황 예측: 배당을 전혀 쓰지 않고 지난 경기에서 승패에 영향이 확인된 항목으로만 승패 확률을 낸다.
+// 농구: 시즌 전력, 홈, 연속 경기, 결장, 최근 10경기. 축구: 시즌 전력, 홈, (EPL만) 결장. 야구: 시즌 전력, 홈.
+// 항목별 영향력과 빼기로 한 항목은 README의 '상황 예측'에 있다.
 import { cdf, grid, handicap } from './analysis.js';
 
 // 순위표 주소. 지난 시즌으로 시험해 통한 리그만 넣는다(A리그는 통하지 않았고 MLS는 시험할 경기가 모자랐다).
 export const TABLES = { NBA: 'basketball/nba', MLB: 'baseball/mlb', EPL: 'soccer/eng.1', 'EFL챔': 'soccer/eng.2', 라리가: 'soccer/esp.1', 세리에A: 'soccer/ita.1', 분데스리가: 'soccer/ger.1', '프랑스 리그1': 'soccer/fra.1', 에레디비시: 'soccer/ned.1', J1리그: 'soccer/jpn.1' };
 
 // prior: 지난 시즌 성적을 몇 경기만큼 쳐 줄지, carry: 지난 시즌 전력이 이어지는 정도, min: 예측에 필요한 최소 경기 수
-const NBA = { prior: 10, carry: 0.6, min: 5, home: 1.6, rate: 1, tired: 1.8, hurt: 0.28, sd: 14.6 };
-const MLB = { prior: 80, carry: 0.5, min: 10, home: 0.15, rate: 0.66, tired: 0, hurt: 0, sd: 4.7 };
-const SOCCER = { prior: 16, carry: 0.8, min: 4, home: 1.12, rate: 0.9, hurt: 0.04, rho: -0.06 };
+const NBA = { prior: 10, carry: 0.6, min: 5, home: 1.8, rate: 0.93, form: 5, tired: 2, hurt: 0.27, sd: 14.2 };
+const MLB = { prior: 80, carry: 0.5, min: 10, home: 0.3, rate: 0.85, tired: 0, hurt: 0, sd: 4.7 };
+const SOCCER = { prior: 16, carry: 0.8, min: 4, home: 1.12, rate: 0.9, hurt: 0.02, rho: -0.06 };
 const STAR = 8; // NBA: 평균 득점에서 이만큼을 뺀 나머지만 빠진 전력으로 본다(그 정도는 대신 뛰는 선수가 넣는다)
 const REGULAR = 0.6; // EPL: 시즌 출전 시간이 이 비율 이상인 선수만 주전으로 센다
 
-// ESPN 순위표 → { season, teams: { 팀번호: { n 경기 수, f 경기당 득점, a 경기당 실점 } } }
+// ESPN 순위표 → { season, teams: { 팀번호: { n 경기 수, f 경기당 득점, a 경기당 실점, w 승률, l10 최근 10경기 [승, 패] } } }
 export function readTable(json) {
   const walk = (x) => (x.standings?.entries ? [x.standings] : (x.children ?? []).flatMap(walk)), groups = walk(json), teams = {};
   for (const e of groups.flatMap((s) => s.entries)) {
     const v = (name) => e.stats.find((s) => s.name === name)?.value, n = v('gamesPlayed') ?? v('wins') + v('losses') + (v('ties') ?? 0);
-    if (n > 0 && Number.isFinite(v('pointsFor') + v('pointsAgainst'))) teams[e.team.id] = { n, f: v('pointsFor') / n, a: v('pointsAgainst') / n };
+    if (n > 0 && Number.isFinite(v('pointsFor') + v('pointsAgainst'))) teams[e.team.id] = { n, f: v('pointsFor') / n, a: v('pointsAgainst') / n, w: v('wins') / n, l10: e.stats.find((s) => s.type === 'lasttengames')?.summary?.split('-').map(Number) ?? null };
   }
   return { season: groups[0]?.season ?? null, teams };
 }
@@ -67,6 +68,7 @@ export function predict({ g, now, last, tired = [false, false], hurt = null }) {
     const add = (key, x) => { m += x; steps.push([key, twoSided(m, cfg.sd)]); };
     add('power', cfg.rate * (power[0] - power[1]));
     add('home', g.neutral ? 0 : cfg.home);
+    if (cfg.form) { const up = mine.map((t) => (t.l10?.[0] + t.l10?.[1] > 0 ? t.l10[0] / (t.l10[0] + t.l10[1]) - t.w : 0)); add('form', cfg.form * (up[0] - up[1])); } // 자기 시즌 승률보다 요즘 나은가
     if (cfg.tired) add('tired', cfg.tired * (tired[1] - tired[0]));
     if (cfg.hurt) add('hurt', cfg.hurt * (lost[1] - lost[0]));
     power = mine.map((t) => t.f - t.a);
@@ -75,12 +77,12 @@ export function predict({ g, now, last, tired = [false, false], hurt = null }) {
     const q = steps[i][1], dh = p[0] - q[0], da = p.at(-1) - q.at(-1), side = dh >= da ? 0 : 1;
     return { key, side, gain: Math.max(0, side ? da : dh) };
   });
-  return { p: steps.at(-1)[1], parts, miss, power, tired, goals: expect };
+  return { p: steps.at(-1)[1], parts, miss, form: mine.map((t) => [t.l10, t.w]), power, tired, goals: expect };
 }
 
 // 화면에 보여주는 시험 성적(2026-12-25에 지난 경기로 계산). 계수를 바꾸면 다시 계산해서 고친다.
 export const RECORD = {
-  basketball: '지난 NBA 795경기로 시험하면 이 예측은 67%, 해외 배당은 68%를 맞혔습니다. 둘이 다른 팀을 고른 100경기에서는 예측이 48번, 배당이 52번 맞았습니다.',
-  soccer: '지난 8개 리그 2,981경기로 시험하면 이 예측은 승무패를 50% 맞혔습니다. 무조건 홈 승을 고르면 43%입니다. EPL 454경기에서는 예측과 해외 배당이 똑같이 49%였습니다.',
-  baseball: '지난 MLB 1,957경기로 시험하면 이 예측은 55%를 맞혔습니다. 무조건 홈 승을 고르면 53%라 큰 차이가 없으니 가볍게 참고만 하세요.',
+  basketball: '지난 NBA 795경기로 시험하면 이 예측과 해외 배당이 똑같이 68%를 맞혔습니다. 둘이 다른 팀을 고른 100경기에서는 50번씩 맞았습니다.',
+  soccer: '지난 8개 리그 5,701경기로 시험하면 이 예측은 승무패를 52% 맞혔습니다. 무조건 홈 승을 고르면 44%입니다. EPL 454경기에서는 예측이 48%, 해외 배당이 49%였습니다.',
+  baseball: '지난 MLB 4,233경기로 시험하면 이 예측은 55%를 맞혔습니다. 무조건 홈 승을 고르면 53%라 큰 차이가 없으니 가볍게 참고만 하세요.',
 };
