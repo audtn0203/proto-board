@@ -1,6 +1,6 @@
 /* 대결 컬러: 두 팀의 색이 화면을 나눠 갖는다. --h·--a 바탕, --hi·--ai 글자는 app.js가 경기마다 넣는다 */
 :root{color-scheme:light;--ink:#141414;--dim:#55555C;--soft:#F1F1F3;--line:#D9DAE0;--accent:#F47B30;--h:#141414;--hi:#FFF;--a:#F1F1F3;--ai:#141414;--gap:16px;--head:'Black Han Sans','IBM Plex Sans KR','Apple SD Gothic Neo','Noto Sans KR',sans-serif}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 html{background:#DCDDE2}
 body{max-width:680px;margin:0 auto;position:relative;display:flex;flex-direction:column;background:#FFF;color:var(--ink);font:16px/1.5 'IBM Plex Sans KR','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
@@ -12,7 +12,8 @@ h3{font-size:17px;font-weight:700}
 h4{padding:12px var(--gap) 4px;font-size:14px;font-weight:600}
 i{font-style:normal}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;border:0;border-radius:0;background:none;padding:0}
+button,a{touch-action:manipulation;-webkit-touch-callout:none}
+button{-webkit-user-select:none;user-select:none;cursor:pointer;border:0;border-radius:0;background:none;padding:0}
 a{color:inherit}
 svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 :focus-visible{outline:3px solid #0B57D0;outline-offset:-3px;box-shadow:inset 0 0 0 5px #FFF}
@@ -233,3 +234,19 @@ dialog .body>p.xs{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 #sum{flex:none;padding:14px 18px calc(16px + env(safe-area-inset-bottom));background:var(--accent);display:grid;gap:4px}
 #sum .dim{color:var(--ink)}
 .mult{font-family:var(--head);font-weight:400;font-size:38px;line-height:1.1}
+
+/* 앱으로 설치 */
+.install{padding:12px 6px 12px var(--gap);display:flex;align-items:center;gap:12px;background:var(--accent);line-height:1.35}
+.install img{flex:none;border:2px solid var(--ink)}
+.install p{flex:1}
+.install .go{flex:none;min-height:44px;padding:0 14px;background:var(--ink);color:#FFF;font-size:15px;font-weight:700}
+.install .icon{margin-left:-8px}
+.pad0{padding:0 18px 14px}
+#guide .btn{width:100%;margin:0;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.two{display:grid;grid-template-columns:1fr 1fr;border-top:3px solid var(--ink)}
+.two button{min-height:52px;font-family:var(--head);font-size:20px}
+.two [aria-pressed=true]{background:var(--ink);color:#FFF}
+#guide ol{margin:0;padding:6px 18px 14px;list-style:none}
+#guide li{padding:14px 0;display:flex;gap:16px;align-items:center}
+#guide li .num{flex:none;width:28px;font-size:34px;line-height:1}
+#guide .body{padding-bottom:env(safe-area-inset-bottom)}

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
 import { contrast, distance, paint, tone } from '../public/colors.js';
+import { device, outside } from '../public/install.js';
 import { fromSummary, headToHead, readBook, readForm, readScoreboard } from '../public/espn.js';
 import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
 import { readEpl } from '../epl.mjs';
@@ -206,4 +207,10 @@ test('결장 명단: 포지션', () => {
   assert.deepEqual([one({ abbreviation: 'G' }), one({ abbreviation: 'C', displayName: 'Center' }), one({ abbreviation: 'C', displayName: 'Catcher' }), one({ abbreviation: 'SP' }), one(undefined)], ['가드', '센터', '포수', '선발 투수', '']);
   const epl = (element_type) => readEplNews(readEpl({ teams: [{ id: 2, short_name: 'AVL' }], elements: [{ team: 2, status: 'i', minutes: 0, element_type, web_name: 'a', news: '' }] })['362'][0]).pos;
   assert.deepEqual([1, 2, 3, 4, 9].map(epl), ['골키퍼', '수비수', '미드필더', '공격수', '']);
+});
+test('설치 안내: 기기와 브라우저로 여는 주소', () => {
+  const url = 'https://a.b/c/#g/soccer/1', ios = device('Mozilla (iPhone; CPU iPhone OS 18_0) Safari'), kakao = device('Mozilla (Linux; Android 15) KAKAOTALK 11'), sam = device('Mozilla (Linux; Android 15) SamsungBrowser/27'), chrome = device('Mozilla (Linux; Android 15) Chrome/140');
+  assert.deepEqual([ios, kakao, sam, chrome, device('Macintosh', 5), device('Windows NT 10.0')].map((d) => [d.os, d.away]), [['ios', false], ['android', true], ['android', true], ['android', false], ['ios', false], ['pc', false]]);
+  assert.equal(outside(url, kakao), `kakaotalk://web/openExternal?url=${encodeURIComponent(url)}`); assert.equal(outside(url, ios), `x-safari-${url}`);
+  assert.match(outside(url, sam), /^intent:\/\/a\.b\/c\/#Intent;scheme=https;package=com\.android\.chrome;.*;end$/); assert.equal(outside(url, device('Windows')), url);
 });

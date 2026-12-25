@@ -1,6 +1,7 @@
 import { SPORTS, etDay, hasInjuries, kst, loadDetail, loadGames, loadInjuries, loadRecent, loadTables } from './espn.js';
 import { paint } from './colors.js';
 import { diffInjuries } from './injuries.js';
+import { STEPS, device, outside } from './install.js';
 import { RECORD, TABLES, predict } from './predict.js';
 import { MAX, STAKE_MAX, load, option, payout, readOdds, same, save, sync, toggle, totals, two } from './slip.js';
 
@@ -201,6 +202,35 @@ function drawSlip() {
 }
 function changeSlip(items) { slip.items = items; save(slip); drawBar(); }
 
+// ── 앱으로 설치 ──
+const DEV = device(navigator.userAgent, navigator.maxTouchPoints), standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let prompt = null, os = DEV.os === 'android' ? 'android' : 'ios'; // prompt: 안드로이드·PC 크롬이 주는 설치 창
+const later = { get: () => { try { return Date.now() - localStorage.getItem('install-later') < 2592e6; } catch { return false; } }, set: () => { try { localStorage.setItem('install-later', Date.now()); } catch { /* 이번 화면에서만 닫힌다 */ } later.now = true; } };
+function installCard() {
+  if (standalone() || later.now || later.get() || (DEV.os === 'pc' && !prompt)) return '';
+  return `<section class="install"><img src="icon-192.png" alt="" width="48" height="48"><p><b>앱으로 설치하기</b><br><span class="s">홈 화면에서 바로 열립니다</span></p><button type="button" class="go" ${prompt ? 'data-install' : 'data-guide aria-haspopup="dialog"'}>${prompt ? '설치' : '방법 보기'}</button><button type="button" class="icon" data-later aria-label="설치 안내 닫기">${CLOSE}</button></section>`;
+}
+function drawGuide() {
+  const away = DEV.away && !standalone(), name = DEV.os === 'ios' ? 'Safari' : 'Chrome';
+  $('guide').innerHTML = `<div class="row top"><h2 id="guide-title">앱처럼 쓰는 방법</h2><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div>
+    <div class="body"><p class="pad0">스토어에서 받지 않아도 홈 화면에 추가하면 앱처럼 쓸 수 있습니다.</p>
+    ${away ? `<p class="pad0"><a class="btn" href="${esc(outside(location.href, DEV))}">${name}로 열기</a></p>` : ''}
+    <div class="two" role="group" aria-label="휴대폰 종류">${[['ios', '아이폰'], ['android', '갤럭시']].map(([k, t]) => `<button type="button" data-os="${k}" aria-pressed="${k === os}">${t}</button>`).join('')}</div>
+    <ol>${STEPS[os].map(([t, x], i) => `<li><b class="num">${i + 1}</b><div><h3>${t}</h3><p class="s dim">${x}</p></div></li>`).join('')}</ol>
+    ${prompt ? '<p class="pad0"><button type="button" class="btn" data-install>앱 설치</button></p>' : ''}</div>`;
+}
+async function install() {
+  const p = prompt;
+  if (!p) return;
+  prompt = null; // 설치 창은 한 번만 쓸 수 있다
+  await p.prompt();
+  await p.userChoice;
+  if ($('guide').open) $('guide').close();
+  if (!location.hash.slice(1)) render(true);
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e; if ($('guide').open) drawGuide(); else if (!location.hash.slice(1)) render(true); });
+addEventListener('appinstalled', () => { prompt = null; later.set(); if ($('guide').open) $('guide').close(); if (!location.hash.slice(1)) render(true); say('설치했습니다. 홈 화면의 ‘분석판’으로 여세요.'); });
+
 function viewList(games) {
   const cfg = SPORTS[S.sport], d = D(), names = [...new Set(games.map((g) => g.league))];
   if (!names.includes(S.league)) S.league = '';
@@ -212,7 +242,7 @@ function viewList(games) {
 
   let rows = S.league ? games.filter((g) => g.league === S.league) : games;
   if (S.sort === 'p') rows = [...rows].sort((a, b) => top(b) - top(a));
-  let html = '';
+  let html = installCard();
   if (d.error) html += `<div class="note pad">${navigator.onLine ? '해외 배당을 주는 곳에서 응답이 없습니다. 잠시 뒤 다시 시도하세요.' : '인터넷에 연결되어 있지 않습니다. 연결한 뒤 다시 시도하세요.'}</div><button type="button" class="btn" id="reload">다시 불러오기</button>`;
   else if (!d.games) html += '<p class="msg">경기를 불러오는 중입니다.</p>';
   else if (!rows.length) html += `<p class="msg">앞으로 닷새 안에 해외 배당이 나온 ${cfg.only} 경기가 없습니다.${S.sport === 'baseball' ? ' MLB 시즌이 시작되면 여기에 나옵니다.' : ''}</p>`;
@@ -224,8 +254,7 @@ function viewList(games) {
     shown = today;
     return `${head}<article class="game ${rows.length > 8 ? 'tight' : ''}" style="${vars(g)}">${band(g, S.kind)}${strip(g)}${hurtButton(g)}</article>`;
   }).join('');
-  const iphone = /iPhone|iPad/.test(navigator.userAgent), installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  html += `<footer class="foot">${installed ? '' : `<p class="s dim">폰 홈 화면에 추가하면 앱처럼 열립니다. ${/KAKAOTALK/i.test(navigator.userAgent) ? `먼저 카카오톡 메뉴에서 ${iphone ? '‘Safari로 열기’' : '‘다른 브라우저로 열기’'}를 누르세요.` : iphone ? 'Safari에서 공유 버튼을 누르고 ‘홈 화면에 추가’를 고르세요.' : '브라우저 메뉴에서 ‘홈 화면에 추가’를 고르세요.'}</p>`}<p class="xs dim">베트맨과 관계없는 개인용 앱이며 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></footer>`;
+  html += `<footer class="foot">${standalone() ? '' : '<button type="button" class="link" data-guide aria-haspopup="dialog">앱처럼 쓰는 방법</button>'}<p class="xs dim">베트맨과 관계없는 개인용 앱이며 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></footer>`;
   $('main').innerHTML = html;
 }
 
@@ -275,7 +304,7 @@ function info(g) {
 }
 
 // 경기 화면에서는 위쪽 단추가 팀 색 위에 떠 있고, 아래 종목 단추는 숨긴다
-function frame(game, style = '') { document.body.className = game ? `one${$('main').scrollTop > 330 && document.body.classList.contains('past') ? ' past' : ''}` : ''; document.body.style.cssText = style; $('nav').hidden = game; }
+function frame(game, style = '') { document.body.className = game ? `one${$('main').scrollTop > 330 && document.body.classList.contains('past') ? ' past' : ''}` : ''; document.body.style.cssText = style; $('nav').hidden = game; document.querySelector('meta[name=theme-color]').content = style.match(/--h:(#\w+)/)?.[1] ?? '#FFFFFF'; }
 function viewGame(games, id) {
   const g = games.find((x) => x.id === id);
   frame(true, g ? vars(g) : '');
@@ -369,6 +398,10 @@ document.addEventListener('click', (e) => {
   if (drop) { changeSlip(slip.items.filter((_, n) => n !== +drop)); drawSlip(); $('slip').querySelector('[data-close]')?.focus(); return; }
   if ('clear' in b.dataset) { changeSlip([]); $('slip').close(); return; }
   if (hurt) { S.hurt = hurt; $('hurt').innerHTML = ''; drawHurt(); $('hurt').showModal(); return; }
+  if ('guide' in b.dataset) { drawGuide(); $('guide').showModal(); return; }
+  if ('install' in b.dataset) { install(); return; }
+  if ('later' in b.dataset) { later.set(); render(true); $('main').focus({ preventScroll: true }); return; }
+  if (b.dataset.os) { os = b.dataset.os; drawGuide(); $('guide').querySelector(`[data-os="${os}"]`).focus(); return; }
   if ('share' in b.dataset) { share(); return; }
   if ('close' in b.dataset) { b.closest('dialog').close(); return; }
   if ('refresh' in b.dataset) { const inBox = $('hurt').contains(b); b.disabled = true; refresh().then(() => (inBox ? $('hurt') : document).querySelector('[data-refresh]')?.focus()); return; }
@@ -381,7 +414,7 @@ document.addEventListener('click', (e) => {
   document.querySelector(`[data-${key}="${b.dataset[key]}"]`).focus();
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'league') { S.league = e.target.value; render(); $('main').scrollTop = 0; $('league').focus(); } });
-for (const id of ['hurt', 'slip']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); }); // 바깥을 누르면 닫기
+for (const id of ['hurt', 'slip', 'guide']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); }); // 바깥을 누르면 닫기
 $('slip').addEventListener('close', () => { render(true); document.querySelector('[data-slip]')?.focus({ preventScroll: true }); });
 $('slip').addEventListener('input', (e) => {
   const n = e.target.dataset.odds;
