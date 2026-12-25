@@ -62,6 +62,7 @@ body.one #bar{padding-bottom:env(safe-area-inset-bottom)}
 #toast:empty{display:none}
 .fresh,.in,em{display:inline-block;padding:0 7px;background:var(--accent);color:var(--ink);font-size:13px;font-style:normal;font-weight:700;line-height:1.6;white-space:nowrap}
 em{background:var(--ink);color:#FFF}
+.pos{display:inline-block;margin:0 2px;padding:0 6px;border:1px solid var(--ink);font-size:13px;font-weight:600;line-height:1.45;white-space:nowrap}
 .in{background:var(--ink);color:#FFF}
 .fh .in{background:var(--hi);color:var(--h)}
 .fa .in{background:var(--ai);color:var(--a)}

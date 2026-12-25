@@ -13,7 +13,7 @@ export function readEpl(json) {
   for (const p of [...json.elements].sort((a, b) => b.minutes - a.minutes)) {
     if (!STATUS[p.status] || !teams[p.team]) continue;
     const club = json.elements.filter((x) => x.team === p.team && x.status !== 'u');
-    teams[p.team].list.push({ ...eplCore(p, club, json.events ?? []), code: p.code, name: p.web_name, status: STATUS[p.status], out: p.status !== 'd', news: p.news ?? '', chance: p.chance_of_playing_next_round, date: p.news_added });
+    teams[p.team].list.push({ ...eplCore(p, club, json.events ?? []), code: p.code, pos: p.element_type, name: p.web_name, status: STATUS[p.status], out: p.status !== 'd', news: p.news ?? '', chance: p.chance_of_playing_next_round, date: p.news_added });
   }
   return Object.fromEntries(Object.values(teams).map((t) => [t.id, t.list]));
 }

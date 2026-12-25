@@ -201,3 +201,9 @@ test('최근 10경기: NBA컵 결승은 공식 순위처럼 뺌', () => {
   const f = readForm({ events: [ev('09', 100, 90, 'NBA Cup - Semifinals'), ev('12', 80, 90, 'NBA Cup Championship'), ev('14', 100, 95)] }, '24', Date.parse('2026-12-15T01:00Z'));
   assert.deepEqual([f.n, f.wins], [2, 2]); assert.equal(f.rest, 0);
 });
+test('결장 명단: 포지션', () => {
+  const one = (q) => readEspn({ injuries: [{ id: '1', injuries: [{ status: 'Out', athlete: { displayName: 'A', position: q } }] }] })['1'][0].pos;
+  assert.deepEqual([one({ abbreviation: 'G' }), one({ abbreviation: 'C', displayName: 'Center' }), one({ abbreviation: 'C', displayName: 'Catcher' }), one({ abbreviation: 'SP' }), one(undefined)], ['가드', '센터', '포수', '선발 투수', '']);
+  const epl = (element_type) => readEplNews(readEpl({ teams: [{ id: 2, short_name: 'AVL' }], elements: [{ team: 2, status: 'i', minutes: 0, element_type, web_name: 'a', news: '' }] })['362'][0]).pos;
+  assert.deepEqual([1, 2, 3, 4, 9].map(epl), ['골키퍼', '수비수', '미드필더', '공격수', '']);
+});

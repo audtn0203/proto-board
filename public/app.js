@@ -85,7 +85,7 @@ function hurtButton(g) {
 function hurtRow(p) {
   const more = [p.reason, p.back && (p.status === '징계' ? `${p.back}까지` : p.late ? `복귀 예상일(${p.back}) 지남` : `복귀 예상 ${p.back}`), p.chance !== null && `출전 가능성 ${p.chance}%`].filter(Boolean).map(esc).join(' · ');
   const fresh = Date.now() - p.date < 864e5;
-  return `<li><div class="row"><span>${p.core ? '<em>핵심</em> ' : ''}<b>${esc(p.name)}</b>${p.en !== p.name ? ` <span class="xs dim">${esc(p.en)}</span>` : ''}</span><span class="tag ${p.out ? 'out' : ''}">${esc(p.status)}</span></div><p class="s dim">${more || '사유 미공개'}</p>${p.stat ? `<p class="s">${esc(p.stat)}</p>` : ''}<p class="xs dim">${p.date ? `${kst(p.date).date.replace('-', '.')} 소식` : ''}${fresh ? ' <b class="new">24시간 안에 바뀜</b>' : ''}</p></li>`;
+  return `<li><div class="row"><span>${p.core ? '<em>핵심</em> ' : ''}<b>${esc(p.name)}</b>${p.pos ? ` <i class="pos">${p.pos}</i>` : ''}${p.en !== p.name ? ` <span class="xs dim">${esc(p.en)}</span>` : ''}</span><span class="tag ${p.out ? 'out' : ''}">${esc(p.status)}</span></div><p class="s dim">${more || '사유 미공개'}</p>${p.stat ? `<p class="s">${esc(p.stat)}</p>` : ''}<p class="xs dim">${p.date ? `${kst(p.date).date.replace('-', '.')} 소식` : ''}${fresh ? ' <b class="new">24시간 안에 바뀜</b>' : ''}</p></li>`;
 }
 function drawHurt() {
   const box = $('hurt'), g = (D().games ?? []).find((x) => x.id === S.hurt), d = D();
