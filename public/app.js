@@ -211,10 +211,10 @@ function installCard() {
   return `<section class="install"><img src="icon-192.png" alt="" width="48" height="48"><p><b>앱으로 설치하기</b><br><span class="s">홈 화면에서 바로 열립니다</span></p><button type="button" class="go" ${prompt ? 'data-install' : 'data-guide aria-haspopup="dialog"'}>${prompt ? '설치' : '방법 보기'}</button><button type="button" class="icon" data-later aria-label="설치 안내 닫기">${CLOSE}</button></section>`;
 }
 function drawGuide() {
-  const away = DEV.away && !standalone(), name = DEV.os === 'ios' ? 'Safari' : 'Chrome';
+  const away = DEV.away && !standalone(), name = DEV.os === 'ios' ? 'Safari로' : 'Chrome으로';
   $('guide').innerHTML = `<div class="row top"><h2 id="guide-title">앱처럼 쓰는 방법</h2><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div>
     <div class="body"><p class="pad0">스토어에서 받지 않아도 홈 화면에 추가하면 앱처럼 쓸 수 있습니다.</p>
-    ${away ? `<p class="pad0"><a class="btn" href="${esc(outside(location.href, DEV))}">${name}로 열기</a></p>` : ''}
+    ${away ? `<p class="pad0"><a class="btn" href="${esc(outside(location.href, DEV))}">${name} 열기</a></p>` : ''}
     <div class="two" role="group" aria-label="휴대폰 종류">${[['ios', '아이폰'], ['android', '갤럭시']].map(([k, t]) => `<button type="button" data-os="${k}" aria-pressed="${k === os}">${t}</button>`).join('')}</div>
     <ol>${STEPS[os].map(([t, x], i) => `<li><b class="num">${i + 1}</b><div><h3>${t}</h3><p class="s dim">${x}</p></div></li>`).join('')}</ol>
     ${prompt ? '<p class="pad0"><button type="button" class="btn" data-install>앱 설치</button></p>' : ''}</div>`;
