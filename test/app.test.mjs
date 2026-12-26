@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
 import { contrast, distance, paint, tone } from '../public/colors.js';
 import { device, outside } from '../public/install.js';
+import { clock, eplName, readLive, running } from '../public/live.js';
 import { fromSummary, headToHead, readBook, readForm, readScoreboard } from '../public/espn.js';
 import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
 import { readEpl } from '../epl.mjs';
@@ -213,4 +214,25 @@ test('설치 안내: 기기와 브라우저로 여는 주소', () => {
   assert.deepEqual([ios, kakao, sam, chrome, device('Macintosh', 5), device('Windows NT 10.0')].map((d) => [d.os, d.away]), [['ios', false], ['android', true], ['android', true], ['android', false], ['ios', false], ['pc', false]]);
   assert.equal(outside(url, kakao), `kakaotalk://web/openExternal?url=${encodeURIComponent(url)}`); assert.equal(outside(url, ios), `x-safari-${url}`);
   assert.match(outside(url, sam), /^intent:\/\/a\.b\/c\/#Intent;scheme=https;package=com\.android\.chrome;.*;end$/); assert.equal(outside(url, device('Windows')), url);
+});
+
+test('실시간 점수: 진행 상황, 득점, 연기된 경기', () => {
+  const st = (name, state, period, displayClock, shortDetail) => ({ period, displayClock, type: { name: `STATUS_${name}`, state, shortDetail } });
+  assert.equal(clock(st('SECOND_HALF', 'in', 2, "90'+4'"), 'soccer'), '90+4분');
+  assert.equal(clock(st('HALFTIME', 'in', 1, "45'"), 'soccer'), '하프타임');
+  assert.equal(clock(st('FULL_TIME', 'post', 2, "90'"), 'soccer'), '경기 끝');
+  assert.equal(clock(st('FINAL_PEN', 'post', 5, "120'"), 'soccer'), '승부차기 끝');
+  assert.equal(clock(st('IN_PROGRESS', 'in', 3, '4:12'), 'basketball'), '3쿼터 4:12');
+  assert.equal(clock(st('END_PERIOD', 'in', 1, '0.0'), 'basketball'), '1쿼터 끝');
+  assert.equal(clock(st('IN_PROGRESS', 'in', 6, '3:00'), 'basketball'), '연장 2차 3:00');
+  assert.equal(clock(st('FINAL', 'post', 5, '0.0'), 'basketball'), '연장 끝');
+  assert.equal(clock(st('IN_PROGRESS', 'in', 7, '0:00', 'Bot 7th'), 'baseball'), '7회말');
+  assert.equal(clock(st('POSTPONED', 'post', 0, "0'"), 'soccer'), '연기');
+  assert.equal(eplName('Nicolas Jackson'), '니콜라 잭슨'); assert.equal(eplName('Nobody Here'), 'Nobody Here');
+  const ev = (name, state) => ({ id: '1', uid: 's:600~l:700~e:1', date: '2026-12-26T12:30Z', status: st(name, state, 2, "72'"), competitions: [{ competitors: [{ homeAway: 'away', score: '0', team: { id: '357' } }, { homeAway: 'home', score: '1', team: { id: '362' } }], details: [{ scoringPlay: true, ownGoal: true, team: { id: '362' }, clock: { displayValue: "28'" }, athletesInvolved: [{ displayName: 'Nobody Here' }] }, { yellowCard: true, team: { id: '357' } }] }] });
+  const [g] = readLive({ events: [ev('SECOND_HALF', 'in')] }, 'soccer');
+  assert.deepEqual([g.league, g.score, g.goals], ['EPL', [1, 0], [{ side: 0, at: '28', name: 'Nobody Here', note: '자책골' }]]);
+  assert.equal(readLive({ events: [ev('POSTPONED', 'post')] }, 'soccer')[0].score, null);
+  assert.equal(running([g]), true); assert.equal(running([{ state: 'pre', start: Date.now() + 36e5 }, { state: 'post' }]), false);
+  assert.equal(running([{ state: 'pre', start: Date.now() - 6e4 }]), true);
 });

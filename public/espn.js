@@ -15,7 +15,7 @@ export const SPORTS = {
   baseball: { name: '야구', path: 'baseball/mlb', league: () => 'MLB', team: (t) => MLB[t.id], markets: (b) => twoWay(b, false), only: 'MLB', players: MLB_KO },
 };
 
-async function get(path) {
+export async function get(path) {
   const r = await fetch(`${BASE}/${path}`, { signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`ESPN ${r.status}`);
   return r.json();

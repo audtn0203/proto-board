@@ -2,6 +2,7 @@ import { SPORTS, etDay, hasInjuries, kst, loadDetail, loadGames, loadInjuries, l
 import { paint } from './colors.js';
 import { diffInjuries } from './injuries.js';
 import { STEPS, device, outside } from './install.js';
+import { loadLive, running } from './live.js';
 import { RECORD, TABLES, predict } from './predict.js';
 import { MAX, STAKE_MAX, load, option, payout, readOdds, same, save, sync, toggle, totals, two } from './slip.js';
 
@@ -18,7 +19,7 @@ const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.d
 
 const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null };
 const slip = load();
-const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, busy: null, fresh: {} });
+const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, live: null, liveAt: 0, liveError: false, liveBusy: false, busy: null, fresh: {} });
 
 const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
@@ -231,14 +232,72 @@ async function install() {
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e; if ($('guide').open) drawGuide(); else if (!location.hash.slice(1)) render(true); });
 addEventListener('appinstalled', () => { prompt = null; later.set(); if ($('guide').open) $('guide').close(); if (!location.hash.slice(1)) render(true); say('설치했습니다. 홈 화면의 ‘분석판’으로 여세요.'); });
 
+// ── 실시간 점수 ──
+const SCORE = 3; // 위쪽 '점수' 탭
+const playing = () => (D().live ?? []).filter((g) => g.state === 'in').length;
+function kinds() {
+  const n = playing(), items = [SPORTS[S.sport].draw ? '승무패' : '승패', '핸디캡', '언더오버', `점수${n ? ` <i class="cnt" aria-label="${n}경기 진행 중">${n}</i>` : ''}`];
+  return `<div class="seg" role="group" aria-label="보기">${items.map((t, i) => `<button type="button" data-kind="${i}" aria-pressed="${i === S.kind}">${t}</button>`).join('')}</div>`;
+}
+function scoreCard(g) {
+  const side = (k, cls) => `<div class="${cls}"><b class="nm">${long(g[k].name)}</b>${g.score ? `<b class="num">${g.score[k === 'home' ? 0 : 1]}</b>` : ''}</div>`;
+  const n = g.parts ? Math.max(g.parts[0].length, g.parts[1].length, g.sport === 'baseball' ? 9 : 4) : 0, label = (i) => (g.sport === 'baseball' ? i + 1 : i < 4 ? `${i + 1}쿼터` : '연장');
+  const fresh = Date.now() - (g.scored ?? 0) < 9e4;
+  return `<article class="game" style="${vars(g)}"><div class="band flat score" style="--w:50;--d:0">${side('home', 'fh')}${side('away', 'fa')}</div>
+    <div class="strip"><b${g.state === 'in' ? ' class="on"' : ''}>${g.clock}</b><span class="lg">${esc(g.league)}</span><span>${fresh ? '<i class="fresh">방금 득점</i> ' : ''}${g.pens ? `승부차기 ${g.pens[0]}:${g.pens[1]} ` : ''}${kst(g.start).time} 시작</span></div>
+    ${g.goals.length ? `<ul class="goals">${g.goals.map((x) => `<li class="${x.side ? 'a' : ''}"><b>${esc(x.at)}분</b> ${esc(x.name)}${x.note ? ` <span class="dim">${x.note}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${n ? `<div class="parts"><table><thead><tr><th scope="col"><span hidden>팀</span></th>${Array.from({ length: n }, (_, i) => `<th scope="col">${label(i)}</th>`).join('')}</tr></thead><tbody>${['home', 'away'].map((k, j) => `<tr><th scope="row">${esc(g[k].name)}</th>${Array.from({ length: n }, (_, i) => `<td>${esc(g.parts[j][i] ?? '–')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}</article>`;
+}
+function viewScores() {
+  const d = D(), cfg = SPORTS[S.sport], all = (d.live ?? []).filter((g) => g.state !== 'pre'), names = [...new Set(all.map((g) => g.league))];
+  if (!names.includes(S.league)) S.league = '';
+  frame(false);
+  $('head').innerHTML = `<div class="row"><div><h1>${cfg.name} 점수</h1><p class="s dim">프로토 분석판 · ${d.liveAt ? `${kst(d.liveAt).time}에 확인${running(d.live) ? ', 30초마다 갱신' : ''}` : '불러오는 중'}</p></div><div class="acts"><button type="button" class="icon" data-refresh aria-label="점수 새로고침" ${d.busy ? 'disabled' : ''}>${RELOAD}</button></div></div>${kinds()}`;
+  drawNav();
+  const rows = S.league ? all.filter((g) => g.league === S.league) : all, now = rows.filter((g) => g.state === 'in'), past = rows.filter((g) => g.state === 'post').reverse();
+  const next = (d.live ?? []).find((g) => g.state === 'pre' && g.start > Date.now()) ?? upcoming()[0];
+  let html = d.liveError ? `<div class="note pad">${d.live ? '최신 점수를 받지 못해 이전 점수를 보여줍니다.' : navigator.onLine ? '점수를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.' : '인터넷에 연결되어 있지 않습니다.'}</div>` : '', shown = '';
+  if (names.length > 1) html += `<div class="row tools"><span></span><select id="league" aria-label="리그"><option value="">전체 리그</option>${names.map((n) => `<option ${n === S.league ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+  if (!d.live) html += d.liveError ? '' : '<p class="msg">점수를 불러오는 중입니다.</p>';
+  else {
+    html += now.length ? `<h2 class="day">지금 ${now.length}경기 중</h2>${now.map(scoreCard).join('')}` : `<p class="msg">지금 진행 중인 경기가 없습니다.${next ? `<br>다음 경기는 ${esc(when(next))} ${esc(next.home.name)} vs ${esc(next.away.name)}입니다.` : ''}</p>`;
+    html += past.map((g) => { const x = day(g.start), head = x !== shown ? `<h2 class="day">끝난 경기 <span>${x} ${weekday(g.start)}</span></h2>` : ''; shown = x; return head + scoreCard(g); }).join('');
+    if (S.sport === 'soccer' && past.length) html += '<p class="xs dim pad">연장까지 간 경기의 점수에는 연장 득점이 들어 있습니다. 베트맨 승무패는 90분 결과로 정해집니다.</p>';
+  }
+  $('main').innerHTML = `${html}<footer class="foot"></footer>`;
+}
+// 점수를 받는다. 경기 중이면 30초마다, 아니면 배당과 함께 5분마다
+async function pollLive(force = false) {
+  const sport = S.sport, d = D();
+  if (d.liveBusy || (!force && (document.hidden || !running(d.live)))) return;
+  d.liveBusy = true;
+  const list = await loadLive(sport).catch(() => null);
+  d.liveBusy = false;
+  const before = playing();
+  if (list) {
+    const old = new Map((d.live ?? []).map((g) => [g.id, g]));
+    for (const g of list) { const o = old.get(g.id); g.scored = sport !== 'basketball' && o?.score && g.score && g.score[0] + g.score[1] > o.score[0] + o.score[1] ? Date.now() : o?.scored; }
+    Object.assign(d, { live: list, liveAt: Date.now(), liveError: false });
+  } else d.liveError = true;
+  if (sport !== S.sport) return;
+  const game = location.hash.slice(1), choosing = document.activeElement?.id === 'league';
+  if (document.querySelector('dialog[open]')) return; // 열어 둔 창을 닫으면 그때 다시 그린다
+  if (game ? !upcoming().some((g) => location.hash.endsWith(`/${g.id}`)) : !choosing && (S.kind === SCORE || playing() !== before)) {
+    const on = document.activeElement?.closest('[data-kind],[data-sport]')?.dataset, key = on && (on.kind ? 'kind' : 'sport');
+    render(true);
+    if (key) document.querySelector(`[data-${key}="${on[key]}"]`)?.focus({ preventScroll: true });
+  }
+}
+const drawNav = () => { $('nav').innerHTML = Object.entries(SPORTS).map(([k, v]) => `<button type="button" data-sport="${k}" aria-pressed="${k === S.sport}">${v.name}</button>`).join(''); };
+
 function viewList(games) {
   const cfg = SPORTS[S.sport], d = D(), names = [...new Set(games.map((g) => g.league))];
   if (!names.includes(S.league)) S.league = '';
   const seg = (name, items, cur, label) => `<div class="seg" role="group" aria-label="${label}">${items.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div>`;
   frame(false);
   $('head').innerHTML = `<div class="row"><div><h1>${cfg.name}${games.length ? ` ${games.length}경기` : ''}</h1><p class="s dim">프로토 분석판 · ${d.games ? `배당 ${kst(d.at).time} 기준` : '해외 배당 기준'}</p></div><div class="acts"><a class="link" href="${BETMAN}" target="_blank" rel="noopener">베트맨 열기</a><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button></div></div>
-    ${seg('kind', [cfg.draw ? '승무패' : '승패', '핸디캡', '언더오버'].map((t, i) => [i, t]), S.kind, '게임 유형')}`;
-  $('nav').innerHTML = Object.entries(SPORTS).map(([k, v]) => `<button type="button" data-sport="${k}" aria-pressed="${k === S.sport}">${v.name}</button>`).join('');
+    ${kinds()}`;
+  drawNav();
 
   let rows = S.league ? games.filter((g) => g.league === S.league) : games;
   if (S.sort === 'p') rows = [...rows].sort((a, b) => top(b) - top(a));
@@ -309,6 +368,8 @@ function viewGame(games, id) {
   const g = games.find((x) => x.id === id);
   frame(true, g ? vars(g) : '');
   $('head').innerHTML = `<a class="icon fh" href="#" aria-label="경기 목록으로">${BACK}</a>${g ? `<span class="names" aria-hidden="true"><b>${esc(g.home.name)}</b><b>${esc(g.away.name)}</b></span><button type="button" class="icon fa" data-share aria-label="이 경기 공유하기">${SHARE}</button>` : ''}`;
+  const started = !g && D().live?.find((x) => x.id === id); // 이미 시작한 경기는 점수를 보여준다
+  if (started) { $('main').innerHTML = `<div class="lone"></div>${scoreCard(started)}`; return; }
   if (!g) { $('main').innerHTML = `<p class="msg lone">${D().games || D().error ? '이미 시작했거나 목록에서 빠진 경기입니다.' : '경기를 불러오는 중입니다.'}</p>`; return; }
   detail(g);
   const markets = g.mk.map((m, mi) => `<div class="mk"><h3 class="pad">${m.kind} <span class="dim">${m.line === null ? '' : m.kind === '핸디캡' ? `${esc(g.home.name)} ${signed(m.line)}` : `기준점 ${m.line}`}</span></h3>${sides(g, mi)}
@@ -328,7 +389,7 @@ function render(keep = false) {
   const main = $('main'), y = main.scrollTop, m = location.hash.match(/^#g\/(\w+)\/(.+)$/);
   if (m && SPORTS[m[1]] && m[1] !== S.sport) S.sport = m[1];
   const games = upcoming();
-  if (m) viewGame(games, m[2]); else viewList(games);
+  if (m) viewGame(games, m[2]); else if (S.kind === SCORE) viewScores(); else viewList(games);
   drawBar();
   if (keep) main.scrollTop = y;
 }
@@ -363,6 +424,7 @@ function refresh() {
 }
 async function update(sport, d) {
   const now = Date.now();
+  if (sport === S.sport) pollLive(true);
   await Promise.all([
     loadGames(sport).then((games) => Object.assign(d, { games, at: Date.now(), error: false }), () => { d.error = true; }),
     loadInjuries(sport).then((r) => r, () => null),
@@ -406,10 +468,13 @@ document.addEventListener('click', (e) => {
   if ('close' in b.dataset) { b.closest('dialog').close(); return; }
   if ('refresh' in b.dataset) { const inBox = $('hurt').contains(b); b.disabled = true; refresh().then(() => (inBox ? $('hurt') : document).querySelector('[data-refresh]')?.focus()); return; }
   if (b.id === 'reload') { D().error = false; render(); refresh(); return; }
+  const was = S.kind === SCORE;
   if (sport) { S.sport = sport; S.league = ''; } else if (kind) S.kind = +kind; else if (sort) S.sort = sort; else return;
+  const turn = !!kind && (S.kind === SCORE) !== was; // 배당과 점수를 오갈 때는 맨 위부터
   render(!!kind);
-  if (!kind) $('main').scrollTop = 0;
-  if (sport) { if (Date.now() - D().at > 3e5) refresh(); else pollInjuries(); }
+  if (!kind || turn) $('main').scrollTop = 0;
+  if (sport) { if (Date.now() - D().at > 3e5) refresh(); else { pollInjuries(); pollLive(Date.now() - D().liveAt > 6e4); } }
+  else if (S.kind === SCORE && Date.now() - D().liveAt > 3e4) pollLive(true);
   const key = sport ? 'sport' : kind ? 'kind' : 'sort';
   document.querySelector(`[data-${key}="${b.dataset[key]}"]`).focus();
 });
@@ -435,9 +500,10 @@ $('hurt').addEventListener('close', () => { const id = S.hurt, g = (D().games ??
 let lastY = 0;
 $('main').addEventListener('scroll', () => { document.body.classList.toggle('past', $('main').scrollTop > 330 && !!location.hash.slice(1)); if (!location.hash.slice(1)) lastY = $('main').scrollTop; }, { passive: true });
 addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); if (Date.now() - D().at > 3e5) refresh(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (Date.now() - D().at > 3e5) refresh(); else pollInjuries(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (Date.now() - D().at > 3e5) refresh(); else { pollInjuries(); pollLive(); } });
 setInterval(() => { if (!document.hidden) refresh(); }, 3e5);
 setInterval(pollInjuries, 6e4);
+setInterval(pollLive, 3e4);
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 render(); refresh();
