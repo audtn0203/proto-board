@@ -17,9 +17,11 @@ jobs:
     timeout-minutes: 10
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main # 부상 정보 갱신은 15분 기다렸다 올리므로, 그사이 올라온 새 버전을 옛 코드로 덮지 않게 한다
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -33,5 +35,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+      # 방금 올린 파일을 GitHub가 바로 못 찾을 때가 있어 한 번 더 해 본다
       - uses: actions/deploy-pages@v5
-        id: deployment
+        id: first
+        continue-on-error: true
+      - run: sleep 20
+        if: steps.first.outcome == 'failure'
+      - uses: actions/deploy-pages@v5
+        id: second
+        if: steps.first.outcome == 'failure'

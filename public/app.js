@@ -18,6 +18,8 @@ const SHARE = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 14V3M7 6
 const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.do';
 
 const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null };
+// 새 버전으로 바뀌며 다시 열릴 때 보던 종목과 탭을 이어서 보여준다
+try { const k = JSON.parse(sessionStorage.getItem('keep')); sessionStorage.removeItem('keep'); if (k && SPORTS[k.sport]) Object.assign(S, k); } catch { /* 처음 화면으로 연다 */ }
 const slip = load();
 const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, live: null, liveAt: 0, liveError: false, liveBusy: false, busy: null, fresh: {} });
 
@@ -505,5 +507,25 @@ setInterval(() => { if (!document.hidden) refresh(); }, 3e5);
 setInterval(pollInjuries, 6e4);
 setInterval(pollLive, 3e4);
 
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+// 설치한 앱은 껐다 켜지 않고 계속 떠 있어서, 새 버전이 나왔는지 직접 확인하고 바꾼다
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  const sw = navigator.serviceWorker;
+  let had = !!sw.controller, ready = false, shown = Date.now();
+  // 보는 도중에 화면이 바뀌지 않게, 앱을 막 열었거나 화면을 떠났을 때만 바꾼다
+  const swap = () => {
+    if (!ready || document.querySelector('dialog[open]') || !(document.hidden || Date.now() - shown < 15e3)) return;
+    try {
+      if (Date.now() - sessionStorage.getItem('swapped') < 6e4) return; // 연달아 다시 열리는 일을 막는다
+      sessionStorage.setItem('swapped', Date.now());
+      sessionStorage.setItem('keep', JSON.stringify({ sport: S.sport, kind: S.kind, sort: S.sort, league: S.league }));
+    } catch { return; }
+    location.reload();
+  };
+  sw.addEventListener('controllerchange', () => { if (had) { ready = true; swap(); } had = true; });
+  sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { shown = Date.now(); check(); } swap(); });
+    setInterval(() => { if (!document.hidden) check(); }, 3e5);
+  }).catch(() => {});
+}
 render(); refresh();

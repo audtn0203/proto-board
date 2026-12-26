@@ -92,4 +92,6 @@ The Odds API(가입과 키 필요)에는 K리그1, KBO, NPB가 있다. KBL, WKBL
 
 ## 인터넷에 올리기
 
-`main` 브랜치에 올리면 `.github/workflows/deploy.yml`이 테스트하고 `build.mjs`로 `dist`를 만들어 GitHub Pages에 올린다. 부상 정보 갱신은 한 번 끝날 때마다 다음 실행을 부르며 이어진다. 대기 시간 15분은 저장소 설정의 `refresh-wait` 환경에 있다. 멈추면 Actions 탭의 "부상 정보 갱신"에서 다시 실행한다. 60일 동안 저장소에 변경이 없으면 GitHub가 예약 실행을 끌 수 있다.
+`main` 브랜치에 올리면 `.github/workflows/deploy.yml`이 테스트하고 `build.mjs`로 `dist`를 만들어 GitHub Pages에 올린다. 부상 정보 갱신은 한 번 끝날 때마다 다음 실행을 부르며 이어진다. 대기 시간 15분은 저장소 설정의 `refresh-wait` 환경에 있다. 멈추면 Actions 탭의 "부상 정보 갱신"에서 다시 실행한다. 60일 동안 저장소에 변경이 없으면 GitHub가 예약 실행을 끌 수 있다. 갱신 작업은 기다린 뒤 `main`의 최신 코드로 올리므로 그사이 올린 새 버전을 되돌리지 않는다.
+
+설치한 앱은 다시 볼 때마다 새 버전이 있는지 확인하고, 앱을 막 열었거나 화면을 떠났을 때 저절로 새 버전으로 바뀐다(`public/app.js` 맨 아래).
