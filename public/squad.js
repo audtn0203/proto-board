@@ -1,5 +1,6 @@
 // 결장 명단을 주는 곳이 없는 리그: 경기 직전에 나오는 선발·교체 명단과 시즌 선발 횟수를 견줘 빠진 주전을 찾는다.
 import { get } from './espn.js';
+import { WORLD_KO } from './world.js';
 
 export const LINEUP = { 라리가: 'esp.1', 세리에A: 'ita.1', 분데스리가: 'ger.1', '프랑스 리그1': 'fra.1', 에레디비시: 'ned.1', J1리그: 'jpn.1', A리그: 'aus.1', MLS: 'usa.1' };
 const POS = { G: '골키퍼', D: '수비수', M: '미드필더', F: '공격수' };
@@ -27,7 +28,7 @@ export function readRegulars(json) {
 // 주전 가운데 선발이 아닌 선수. 결장 명단과 같은 모양으로 돌려준다
 export const absentees = (regulars, squad) => regulars.filter((p) => squad.get(p.id) !== true).map((p) => {
   const bench = squad.has(p.id);
-  return { name: p.name, en: p.name, pos: p.pos, core: false, out: !bench, status: bench ? '벤치' : '명단 제외', reason: bench ? '교체 명단에 있음' : '', back: '', chance: null, date: 0, stat: [`이번 시즌 ${p.games}경기 중 ${p.starts}경기 선발`, p.goals && `${p.goals}골`, p.assists && `${p.assists}도움`].filter(Boolean).join(' · ') };
+  return { name: WORLD_KO.get(p.id) ?? p.name, en: p.name, pos: p.pos, core: false, out: !bench, status: bench ? '벤치' : '명단 제외', reason: bench ? '교체 명단에 있음' : '', back: '', chance: null, date: 0, stat: [`이번 시즌 ${p.games}경기 중 ${p.starts}경기 선발`, p.goals && `${p.goals}골`, p.assists && `${p.assists}도움`].filter(Boolean).join(' · ') };
 }).sort((a, b) => b.out - a.out);
 
 // 시즌 기록은 경기 날에나 바뀌므로 6시간 동안 다시 쓴다

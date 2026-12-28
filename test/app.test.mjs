@@ -7,6 +7,7 @@ import { clock, koName, readLive, running } from '../public/live.js';
 import { fromSummary, headToHead, readBook, readForm, readScoreboard } from '../public/espn.js';
 import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
 import { readEfl, readEpl } from '../epl.mjs';
+import { WORLD_KO } from '../public/world.js';
 import { absentees, readRegulars, readSquad } from '../public/squad.js';
 import { readEflOne } from '../public/injuries.js';
 import { byDay, byTeam, lastFive, readResult } from '../public/recent.js';
@@ -232,6 +233,7 @@ test('실시간 점수: 진행 상황, 득점, 연기된 경기', () => {
   assert.equal(clock(st('POSTPONED', 'post', 0, "0'"), 'soccer'), '연기');
   assert.equal(koName('Nicolas Jackson', 'EPL'), '니콜라 잭슨'); assert.equal(koName('Nobody Here', 'EPL'), 'Nobody Here');
   assert.equal(koName('Samuel Iling-Junior', 'EFL챔'), '새뮤얼 일링 주니어'); assert.equal(koName('Nicolas Jackson', '라리가'), 'Nicolas Jackson');
+  assert.equal(koName('Jan Oblak', '라리가', '149622'), '얀 오블라크'); assert.equal(koName('New Guy', 'MLS', '1'), 'New Guy');
   const ev = (name, state) => ({ id: '1', uid: 's:600~l:700~e:1', date: '2026-12-26T12:30Z', status: st(name, state, 2, "72'"), competitions: [{ competitors: [{ homeAway: 'away', score: '0', team: { id: '357' } }, { homeAway: 'home', score: '1', team: { id: '362' } }], details: [{ scoringPlay: true, ownGoal: true, team: { id: '362' }, clock: { displayValue: "28'" }, athletesInvolved: [{ displayName: 'Nobody Here' }] }, { yellowCard: true, team: { id: '357' } }] }] });
   const [g] = readLive({ events: [ev('SECOND_HALF', 'in')] }, 'soccer');
   assert.deepEqual([g.league, g.score, g.goals], ['EPL', [1, 0], [{ side: 0, at: '28', name: 'Nobody Here', note: '자책골' }]]);
@@ -265,4 +267,7 @@ test('선발 명단에서 빠진 주전', () => {
   const squad = readSquad({ rosters: [list(7, [{ starter: false, athlete: { id: '4' } }]), { team: { id: '8' }, roster: [] }] });
   assert.deepEqual(Object.keys(squad), ['7']);
   assert.deepEqual(absentees(reg, squad['7']).map((p) => [p.name, p.status, p.out]), [['p2', '명단 제외', true], ['p4', '벤치', false]]);
+  const [row] = absentees([{ id: '149622', name: 'Jan Oblak', pos: '골키퍼', starts: 9, games: 10, goals: 0, assists: 0 }], new Map());
+  assert.deepEqual([row.name, row.en], ['얀 오블라크', 'Jan Oblak']);
+  assert.ok(WORLD_KO.size > 2700 && [...WORLD_KO].every(([id, ko]) => /^\d+$/.test(id) && /[가-힣]/.test(ko)));
 });

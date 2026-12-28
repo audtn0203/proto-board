@@ -3,6 +3,7 @@ import { SPORTS, etDay, get } from './espn.js';
 import { EFL_ALIAS, EFL_EN, EFL_KO } from './champ.js';
 import { EPL_KO } from './players.js';
 import { EPL_EN } from './scorers.js';
+import { WORLD_KO } from './world.js';
 
 const HALTED = /DELAY|SUSPENDED|ABANDONED/, OFF = { POSTPONED: '연기', CANCEL: '취소', FORFEIT: '몰수' };
 // 경기 진행 상황을 한글로
@@ -29,13 +30,14 @@ export function clock(st, sport) {
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/gi, 'o').replace(/ł/gi, 'l').replace(/đ/gi, 'd').replace(/ß/g, 'ss').replace(/[^a-z\s]/gi, ' ').toLowerCase().split(/\s+/).filter(Boolean);
 const words = (names) => [...names].map(([code, en]) => [code, new Set(plain(en))]);
 const PEOPLE = { EPL: [words(EPL_EN), EPL_KO], 'EFL챔': [words(EFL_EN), EFL_KO] };
-// EPL과 챔피언십 득점 선수의 한글 이름. 영문 이름의 단어가 모두 들어 있는 선수가 한 명일 때만 바꾼다
-export function koName(en, league) {
-  if (!PEOPLE[league]) return en;
+// 득점 선수의 한글 이름. 다른 리그는 ESPN 선수 번호로 찾고, EPL과 챔피언십은 영문 이름의 단어가 모두 들어 있는 선수가 한 명일 때만 바꾼다
+export function koName(en, league, id) {
+  const other = WORLD_KO.get(String(id)) ?? en;
+  if (!PEOPLE[league]) return other;
   const [people, ko] = PEOPLE[league];
   if (league === 'EFL챔' && EFL_ALIAS.has(en)) return ko.get(EFL_ALIAS.get(en));
   const w = plain(en), hit = w.length ? people.filter(([, s]) => w.every((x) => s.has(x))) : [];
-  return hit.length === 1 ? ko.get(hit[0][0]) ?? en : en;
+  return hit.length === 1 ? ko.get(hit[0][0]) ?? other : other;
 }
 
 export function readLive(json, sport) {
@@ -51,8 +53,8 @@ export function readLive(json, sport) {
       score: state === 'pre' || off ? null : t.map((x) => Number(x.score) || 0), pens: pens.every(Number.isFinite) ? pens : null,
       parts: sport !== 'soccer' && rows[0].length ? rows : null,
       goals: (c.details ?? []).filter((d) => (d.scoringPlay || d.redCard) && !d.shootout).map((d) => {
-        const en = d.athletesInvolved?.[0]?.displayName ?? '';
-        return { side: d.team?.id === t[0].team.id ? 0 : 1, at: String(d.clock?.displayValue ?? '').replaceAll("'", ''), name: koName(en, league), note: d.redCard ? '퇴장' : d.ownGoal ? '자책골' : d.penaltyKick ? '페널티킥' : '' };
+        const who = d.athletesInvolved?.[0];
+        return { side: d.team?.id === t[0].team.id ? 0 : 1, at: String(d.clock?.displayValue ?? '').replaceAll("'", ''), name: koName(who?.displayName ?? '', league, who?.id), note: d.redCard ? '퇴장' : d.ownGoal ? '자책골' : d.penaltyKick ? '페널티킥' : '' };
       }),
     });
   }
