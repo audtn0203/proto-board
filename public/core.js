@@ -1,4 +1,4 @@
-// 결장·부상 선수 가운데 핵심 선수를 가린다. 앱(NBA)과 epl.mjs(EPL)가 같이 쓴다.
+// 결장·부상 선수 가운데 핵심 선수를 가린다. 앱(NBA)과 epl.mjs(EPL, 챔피언십)가 같이 쓴다.
 
 // NBA: 팀 득점 3위 안이거나 평균 30분 이상 뛰는 선수. 3경기 미만은 판단하지 않는다.
 export function readNbaStats(json) {
@@ -21,4 +21,12 @@ export function eplCore(p, club, events) {
   const above = (f) => club.filter((x) => f(x) > f(p)).length;
   const core = share >= 0.5 && (share >= 0.85 || above((x) => x.now_cost) < 5 || (points(p) > 0 && above(points) < 3));
   return { core, share: Math.round(season * 100) / 100, stat: [`출전 시간 ${Math.round(share * 100)}%`, p.goals_scored && `${p.goals_scored}골`, p.assists && `${p.assists}도움`].filter(Boolean).join(' · ') };
+}
+
+// 챔피언십: 출전 시간 자료가 없어 경기 수로 본다. 다치기 전 팀 경기의 80% 이상 나왔거나, 절반 넘게 나오며 골·도움 팀 3위 안인 선수
+export function eflCore(p, club, games) {
+  const apps = p.appearances ?? 0, points = (x) => (x.goalsScored ?? 0) + (x.assists ?? 0);
+  if (!apps) return { core: false, stat: '올 시즌 출전 없음' };
+  const n = Math.max(games, apps), share = apps / n, above = club.filter((x) => points(x) > points(p)).length;
+  return { core: n >= 5 && (share >= 0.8 || (share >= 0.5 && points(p) > 0 && above < 3)), stat: [`빠지기 전 ${n}경기 중 ${apps}경기 출전`, p.goalsScored && `${p.goalsScored}골`, p.assists && `${p.assists}도움`].filter(Boolean).join(' · ') };
 }

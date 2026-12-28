@@ -110,6 +110,7 @@ em{background:var(--ink);color:#FFF}
 .strip svg,.hurt svg{width:16px;height:16px;margin-right:-4px}
 .hurt{border-top:1px solid var(--line)}
 .hurt b{flex:none}
+p.hurt{margin:0;color:var(--dim)}
 .hurt span{margin-left:auto;text-align:right;color:var(--dim)}
 
 /* 경기 화면 */

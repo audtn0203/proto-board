@@ -6,7 +6,9 @@ import { device, outside } from '../public/install.js';
 import { clock, eplName, readLive, running } from '../public/live.js';
 import { fromSummary, headToHead, readBook, readForm, readScoreboard } from '../public/espn.js';
 import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
-import { readEpl } from '../epl.mjs';
+import { readEfl, readEpl } from '../epl.mjs';
+import { absentees, readRegulars, readSquad } from '../public/squad.js';
+import { readEflOne } from '../public/injuries.js';
 import { byDay, byTeam, lastFive, readResult } from '../public/recent.js';
 import { load, option, payout, readOdds, sync, toggle, totals, two } from '../public/slip.js';
 import { eplCore, readNbaStats } from '../public/core.js';
@@ -235,4 +237,30 @@ test('실시간 점수: 진행 상황, 득점, 연기된 경기', () => {
   assert.equal(readLive({ events: [ev('POSTPONED', 'post')] }, 'soccer')[0].score, null);
   assert.equal(running([g]), true); assert.equal(running([{ state: 'pre', start: Date.now() + 36e5 }, { state: 'post' }]), false);
   assert.equal(running([{ state: 'pre', start: Date.now() - 6e4 }]), true);
+});
+
+test('챔피언십 결장: 부상, 징계, 출전 불투명', () => {
+  const p = (o) => ({ squadId: 5, competitionId: 10, firstName: 'A', lastName: 'B', position: 'DEF', status: 'playing', appearances: 0, goalsScored: 0, assists: 0, ...o });
+  const rounds = [{ games: Array.from({ length: 10 }, (_, i) => ({ competitionId: 10, status: 'completed', homeId: 5, awayId: 20, date: `2026-09-${10 + i}T15:00:00+01:00` })) }];
+  const l = readEfl([
+    p({ lastName: 'Knee', status: 'injured', appearances: 5, injuryDetails: { type: 'ACL Knee Injury', startDate: '2026-09-15', expectedEndDate: '2027-05-02', status: '2 | Out (0%)' } }),
+    p({ lastName: 'Ban', status: 'suspended', appearances: 2, suspensionDetails: { type: 'matches', startDate: '2026-09-19', endDate: '2026-12-30' } }),
+    p({ lastName: 'Maybe', status: 'injured', injuryDetails: { type: 'Broken Foot', startDate: '2026-09-15', status: '1 | Questionable (50%)' } }),
+    p({ status: 'eliminated' }), p({ competitionId: 11, status: 'injured' }), p({}),
+  ], rounds);
+  assert.equal(Object.keys(l).length, 24); assert.deepEqual(l['376'], []);
+  const [knee, ban, maybe] = l['365'].map(readEflOne);
+  assert.deepEqual([knee.name, knee.core, knee.pos, knee.reason, knee.back, knee.stat], ['A Knee', true, '수비수', '무릎 십자인대 부상', '05.02', '빠지기 전 6경기 중 5경기 출전']);
+  assert.deepEqual([ban.status, ban.core, ban.reason, ban.back], ['징계', false, '', '12.30']);
+  assert.deepEqual([maybe.status, maybe.out, maybe.chance, maybe.reason], ['출전 불투명', false, 50, '발 골절']);
+});
+test('선발 명단에서 빠진 주전', () => {
+  const man = (id, apps, subIns) => ({ id, displayName: `p${id}`, position: { abbreviation: 'D' }, statistics: { splits: { categories: [{ stats: [{ name: 'appearances', value: apps }, { name: 'subIns', value: subIns }] }] } } });
+  const reg = readRegulars({ athletes: [man('1', 10, 0), man('2', 9, 1), man('3', 10, 6), man('4', 6, 0), { id: '5', displayName: 'new' }] });
+  assert.deepEqual(reg.map((p) => [p.id, p.starts, p.games]), [['1', 10, 10], ['2', 8, 10], ['4', 6, 10]]);
+  assert.equal(readRegulars({ athletes: [man('1', 4, 0)] }), null);
+  const list = (n, extra = []) => ({ team: { id: String(n) }, roster: [...Array.from({ length: 11 }, (_, i) => ({ starter: true, athlete: { id: i ? `x${i}` : '1' } })), ...extra] });
+  const squad = readSquad({ rosters: [list(7, [{ starter: false, athlete: { id: '4' } }]), { team: { id: '8' }, roster: [] }] });
+  assert.deepEqual(Object.keys(squad), ['7']);
+  assert.deepEqual(absentees(reg, squad['7']).map((p) => [p.name, p.status, p.out]), [['p2', '명단 제외', true], ['p4', '벤치', false]]);
 });

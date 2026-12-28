@@ -1,7 +1,7 @@
 // ESPN 공개 데이터: 일정, 해외 배당(DraftKings), 최근 경기, 부상자
 import { decimalOdds, fair, threeWay, twoWay } from './analysis.js';
 import { readNbaStats } from './core.js';
-import { readEplAll, readEspn } from './injuries.js';
+import { readEflAll, readEplAll, readEspn } from './injuries.js';
 import { MLB_KO, NBA_KO } from './players.js';
 import { TABLES, readTable } from './predict.js';
 import { byDay, byTeam, lastFive, readResult } from './recent.js';
@@ -123,8 +123,8 @@ async function nbaStats() {
   return stats;
 }
 
-// 결장·부상. 축구는 EPL만 받을 수 있다. 결과: { at: 받은 시각, teams: { 팀번호: [선수...] } }, 목록에 없는 팀은 부상자 없음
-export const hasInjuries = (g) => g.sport !== 'soccer' || g.league === 'EPL';
+// 결장·부상. 축구는 EPL과 챔피언십만 미리 받을 수 있다(다른 리그는 squad.js). 결과: { at: 받은 시각, teams: { 팀번호: [선수...] } }, 목록에 없는 팀은 부상자 없음
+export const hasInjuries = (g) => g.sport !== 'soccer' || g.league === 'EPL' || g.league === 'EFL챔';
 export async function loadInjuries(sport) {
   if (sport !== 'soccer') {
     // 기록을 못 받아도 부상 명단은 보여준다
@@ -134,7 +134,7 @@ export async function loadInjuries(sport) {
   const r = await fetch('api/epl-injuries.json', { cache: 'no-cache', signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`EPL ${r.status}`);
   const j = await r.json();
-  return { at: j.at, teams: readEplAll(j.teams), rated: true };
+  return { at: j.at, teams: { ...readEplAll(j.teams), ...readEflAll(j.efl?.teams ?? {}) }, eflAt: j.efl?.at ?? 0, eflSrc: j.efl?.src ?? 0, rated: true };
 }
 // 상대전적(최신이 먼저, 최대 5경기, 홈팀 기준). events: 두 팀이 섞여 있어도 되는 경기 목록
 export function headToHead(events, g) {

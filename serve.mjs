@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { eplInjuries } from './epl.mjs';
+import { injuries } from './epl.mjs';
 
 const ROOT = fileURLToPath(new URL('./public', import.meta.url));
 const PORT = Number(process.env.PORT) || 4173;
@@ -13,7 +13,7 @@ const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
 
 createServer(async (req, res) => {
   if (req.url === '/api/epl-injuries.json') {
-    const [code, body] = await eplInjuries().then((d) => [200, d], () => [502, { error: true }]);
+    const [code, body] = await injuries().then((d) => [200, d], () => [502, { error: true }]);
     res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
     return;

@@ -40,6 +40,19 @@ export function readEplNews(p) {
 }
 export const readEplAll = (teams) => Object.fromEntries(Object.entries(teams).map(([id, l]) => [id, l.map(readEplNews).sort((a, b) => b.core - a.core || b.out - a.out)]));
 
+// 챔피언십: 'Knee Injury', 'Broken Foot' 같은 짧은 종류만 온다
+const EFL_POS = { GK: '골키퍼', DEF: '수비수', MID: '미드필더', FWD: '공격수' };
+const EFL_TYPE = { 'ACL Knee Injury': '무릎 십자인대 부상', 'MCL Knee Injury': '무릎 안쪽 인대 부상', 'Achilles Tendon Rupture': '아킬레스건 파열', 'Broken Collarbone': '쇄골 골절', Unknown: '' };
+export function readEflOne(p) {
+  const broken = p.type.match(/^Broken (.+)$/)?.[1], part = (broken ?? p.type).replace(/ Injury$/, ''), back = p.back.match(/^\d{4}-(\d\d)-(\d\d)/), until = Date.parse(p.back) || 0;
+  return {
+    core: p.core, stat: p.stat, until, name: p.name, en: p.name, pos: EFL_POS[p.pos] ?? '', status: p.status, out: p.out,
+    reason: EFL_TYPE[p.type] ?? (part ? `${PART[part] ?? part}${broken ? ' 골절' : ''}` : ''),
+    back: back ? `${back[1]}.${back[2]}` : '', late: !!until && until < Date.now() - 864e5, chance: p.chance, date: Date.parse(p.date) || 0,
+  };
+}
+export const readEflAll = (teams) => Object.fromEntries(Object.entries(teams).map(([id, l]) => [id, l.map(readEflOne).sort((a, b) => b.core - a.core || b.out - a.out || b.date - a.date)]));
+
 // 이전 명단과 새 명단을 비교해 바뀐 점을 { team, text } 로 돌려준다
 export function diffInjuries(before, after) {
   const out = [], total = Object.values(after).reduce((n, l) => n + l.length, 0);

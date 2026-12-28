@@ -3,6 +3,7 @@ import { paint } from './colors.js';
 import { diffInjuries } from './injuries.js';
 import { STEPS, device, outside } from './install.js';
 import { loadLive, running } from './live.js';
+import { LINEUP, WINDOW, loadSquad } from './squad.js';
 import { RECORD, TABLES, predict } from './predict.js';
 import { MAX, STAKE_MAX, load, option, payout, readOdds, same, save, sync, toggle, totals, two } from './slip.js';
 
@@ -21,7 +22,7 @@ const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, de
 // 새 버전으로 바뀌며 다시 열릴 때 보던 종목과 탭을 이어서 보여준다
 try { const k = JSON.parse(sessionStorage.getItem('keep')); sessionStorage.removeItem('keep'); if (k && SPORTS[k.sport]) Object.assign(S, k); } catch { /* 처음 화면으로 연다 */ }
 const slip = load();
-const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, live: null, liveAt: 0, liveError: false, liveBusy: false, busy: null, fresh: {} });
+const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, squads: {}, live: null, liveAt: 0, liveError: false, liveBusy: false, busy: null, fresh: {} });
 
 const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
@@ -79,10 +80,20 @@ function fiveTable(t, side) {
 
 // ── 결장·부상 ──
 const hurtList = (t) => D().injuries?.[t.id] ?? [];
-function hurtButton(g) {
+// 축구는 제공처가 둘이라 받은 시각을 따로 본다
+const isEfl = (g) => g.league === 'EFL챔', hurtAt = (g) => (isEfl(g) ? D().eflAt : D().injuriesAt), hurtReady = (g) => !!D().injuries && !!hurtAt(g);
+// 결장 명단이 없는 리그: 선발 명단이 나오면 빠진 주전을 보여준다
+function squadButton(g, page) {
+  const q = D().squads[g.id]?.data;
+  if (!q) return page || g.start - Date.now() < WINDOW ? `<p class="hurt wait"><b>명단</b><span>${page ? '보통 경기 1시간 전쯤 나옵니다' : '선발 명단을 기다리는 중'}</span></p>` : '';
+  const n = (t) => { const l = q.teams[t.id], out = l?.filter((p) => p.out).length, sub = l?.length - out; return `${esc(t.name)} ${l ? `${out ? `<em>${out}명 빠짐</em>` : sub ? '' : '없음'}${sub ? `${out ? ', ' : ''}벤치 ${sub}` : ''}` : l === null ? '시즌 초' : '대기'}`; };
+  return `<button type="button" class="hurt" data-hurt="${esc(g.id)}" aria-haspopup="dialog"><b>빠진 주전</b><span>${n(g.home)} · ${n(g.away)}</span>${NEXT}</button>`;
+}
+function hurtButton(g, page = false) {
+  if (LINEUP[g.league]) return squadButton(g, page);
   if (!hasInjuries(g)) return '';
   const d = D(), n = (t) => { const l = hurtList(t), c = l.filter((p) => p.core).length; return `${esc(t.name)} ${l.length}명${c ? ` <em>핵심 ${c}</em>` : ''}`; };
-  const text = d.injuries ? `${n(g.home)} · ${n(g.away)}` : d.injuriesError ? '받지 못함' : '불러오는 중';
+  const text = hurtReady(g) ? `${n(g.home)} · ${n(g.away)}` : d.injuriesError || d.injuries ? '받지 못함' : '불러오는 중';
   const fresh = d.fresh[g.home.id] || d.fresh[g.away.id];
   return `<button type="button" class="hurt" data-hurt="${esc(g.id)}" aria-haspopup="dialog"><b>결장${fresh ? ' <i class="fresh">새 소식</i>' : ''}</b><span>${text}</span>${NEXT}</button>`;
 }
@@ -91,14 +102,21 @@ function hurtRow(p) {
   const fresh = Date.now() - p.date < 864e5;
   return `<li><div class="row"><span>${p.core ? '<em>핵심</em> ' : ''}<b>${esc(p.name)}</b>${p.pos ? ` <i class="pos">${p.pos}</i>` : ''}${p.en !== p.name ? ` <span class="xs dim">${esc(p.en)}</span>` : ''}</span><span class="tag ${p.out ? 'out' : ''}">${esc(p.status)}</span></div><p class="s dim">${more || '사유 미공개'}</p>${p.stat ? `<p class="s">${esc(p.stat)}</p>` : ''}<p class="xs dim">${p.date ? `${kst(p.date).date.replace('-', '.')} 소식` : ''}${fresh ? ' <b class="new">24시간 안에 바뀜</b>' : ''}</p></li>`;
 }
+function drawSquad(box, g, q) {
+  const team = (t, side) => { const l = q?.teams[t.id]; return `<section><h3 class="tb ${side}">${esc(t.name)} <span>${l ? `${l.length}명` : ''}</span></h3>${l?.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : `<p class="s dim pad">${l ? '주전이 모두 선발로 나옵니다.' : l === null ? '시즌 초라 아직 주전을 가릴 수 없습니다.' : '선발 명단이 아직 나오지 않았습니다.'}</p>`}</section>`; };
+  box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">빠진 주전</h2><p class="xs dim">${q ? `${kst(q.at).time}에 확인한 선발 명단 기준` : '선발 명단 대기 중'}</p></div><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div>
+    <div class="body">${team(g.home, 'fh')}${team(g.away, 'fa')}<p class="xs dim">이번 시즌 팀 경기의 60% 이상 선발로 나온 선수 가운데 오늘 선발이 아닌 선수입니다. 이유는 알 수 없습니다. 오래 다친 선수, 이적한 선수, 쉬는 선수가 섞여 있을 수 있습니다.</p></div>`;
+}
 function drawHurt() {
   const box = $('hurt'), g = (D().games ?? []).find((x) => x.id === S.hurt), d = D();
   if (!g) { if (box.open) box.close(); return; }
   const y = box.querySelector('.body')?.scrollTop ?? 0;
   box.style.cssText = vars(g);
+  if (LINEUP[g.league]) { drawSquad(box, g, d.squads[g.id]?.data); box.querySelector('.body').scrollTop = y; return; }
+  const at = hurtAt(g), stamp = (t) => `${Date.now() - t > 432e5 ? `${kst(t).date.replace('-', '.')} ` : ''}${kst(t).time}`;
   const team = (t, side) => { const l = hurtList(t); return `<section><h3 class="tb ${side}">${esc(t.name)} <span>${l.length}명</span></h3>${d.fresh[t.id] ? `<p class="note"><b>방금 바뀜</b><br>${d.fresh[t.id].map(esc).join('<br>')}</p>` : ''}${l.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : '<p class="s dim pad">알려진 결장·부상 선수가 없습니다.</p>'}</section>`; };
-  box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">결장·부상</h2><p class="xs dim">${d.injuriesAt ? `${Date.now() - d.injuriesAt > 432e5 ? `${kst(d.injuriesAt).date.replace('-', '.')} ` : ''}${kst(d.injuriesAt).time}에 확인` : '아직 확인하지 못함'}</p></div><div style="display:flex"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div></div>
-    <div class="body">${d.injuriesError ? `<p class="note">${d.injuries ? '최신 정보를 받지 못해 이전 정보를 보여줍니다.' : '부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'}</p>` : d.injuriesAt && Date.now() - d.injuriesAt > 54e5 ? '<p class="note">1시간 30분 넘게 갱신되지 않은 정보입니다. 최신 소식을 따로 확인하세요.</p>' : ''}${d.injuries ? team(g.home, 'fh') + team(g.away, 'fa') : ''}<p class="xs dim">${!d.rated ? (S.sport === 'baseball' ? '' : '선수 기록을 받지 못해 핵심 선수를 표시하지 못했습니다. ') : S.sport === 'soccer' ? '핵심은 다치기 전까지 절반 넘게 뛴 선수 가운데 거의 전 경기에 나왔거나, 몸값이 팀 5위 안이거나, 골·도움이 팀 3위 안인 선수입니다. ' : '핵심은 평균 득점이 팀 3위 안이거나 평균 30분 이상 뛰는 선수입니다. '}선발 명단은 경기 직전에 바뀔 수 있습니다.</p></div>`;
+  box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">결장·부상</h2><p class="xs dim">${at ? `${stamp(at)}에 확인${isEfl(g) && d.eflSrc ? ` · 제공처 갱신 ${kst(d.eflSrc).date.replace('-', '.')} ${kst(d.eflSrc).time}` : ''}` : '아직 확인하지 못함'}</p></div><div style="display:flex"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div></div>
+    <div class="body">${d.injuriesError ? `<p class="note">${d.injuries ? '최신 정보를 받지 못해 이전 정보를 보여줍니다.' : '부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'}</p>` : !hurtReady(g) && d.injuries ? '<p class="note">챔피언십 부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>' : at && Date.now() - at > 54e5 ? '<p class="note">1시간 30분 넘게 갱신되지 않은 정보입니다. 최신 소식을 따로 확인하세요.</p>' : ''}${hurtReady(g) ? team(g.home, 'fh') + team(g.away, 'fa') : ''}<p class="xs dim">${!d.rated ? (S.sport === 'baseball' ? '' : '선수 기록을 받지 못해 핵심 선수를 표시하지 못했습니다. ') : isEfl(g) ? '핵심은 빠지기 전 팀 경기의 80% 이상 나왔거나, 절반 넘게 나오면서 골·도움이 팀 3위 안인 선수입니다. ' : S.sport === 'soccer' ? '핵심은 다치기 전까지 절반 넘게 뛴 선수 가운데 거의 전 경기에 나왔거나, 몸값이 팀 5위 안이거나, 골·도움이 팀 3위 안인 선수입니다. ' : '핵심은 평균 득점이 팀 3위 안이거나 평균 30분 이상 뛰는 선수입니다. '}선발 명단은 경기 직전에 바뀔 수 있습니다.</p></div>`;
   box.querySelector('.body').scrollTop = y;
 }
 
@@ -109,7 +127,7 @@ function forecast(g) {
   const d = D(), t = d.tables?.[g.league];
   if (!t) return { why: d.tables ? 'failed' : 'loading' };
   const tired = [g.home, g.away].map((x, i) => { const prev = Math.max(g.prev?.[i] ?? 0, d.recent?.[x.id]?.[0]?.t ?? 0); return !!prev && Date.parse(etDay(g.start)) - Date.parse(etDay(prev)) <= 864e5; });
-  return predict({ g, ...t, tired, hurt: hasInjuries(g) && d.injuries ? [hurtList(g.home), hurtList(g.away)] : null });
+  return predict({ g, ...t, tired, hurt: (g.sport !== 'soccer' || g.league === 'EPL') && d.injuries ? [hurtList(g.home), hurtList(g.away)] : null });
 }
 const best = (p) => p.indexOf(Math.max(...p));
 const outcome = (g, i, n) => (n === 3 && i === 1 ? '무승부' : `${esc((i ? g.away : g.home).name)} 승`);
@@ -146,7 +164,7 @@ function forecastCard(g) {
     home: ['홈 이점', g.neutral ? '중립 경기장이라 없음' : `${name[0]} 홈 경기`],
     form: ['최근 10경기', f.form.map(([l, w], k) => `${name[k]} ${l ? `${l[0]}승 ${l[1]}패` : '기록 없음'} <span class="dim">(시즌 승률 ${whole(w)})</span>`).join('<br>')],
     tired: ['연속 경기', f.tired[0] || f.tired[1] ? `${name.filter((_, k) => f.tired[k]).join(', ')} 이틀 연속 경기` : '두 팀 모두 하루 이상 휴식'],
-    hurt: ['결장 선수', f.miss ? f.miss.map((m, k) => `${name[k]}: ${m.who.length ? who(m) : soccer ? '빠진 주전 없음' : '빠진 주요 득점원 없음'}`).join('<br>') : '결장 정보가 없어 반영하지 못함'],
+    hurt: ['결장 선수', f.miss ? f.miss.map((m, k) => `${name[k]}: ${m.who.length ? who(m) : soccer ? '빠진 주전 없음' : '빠진 주요 득점원 없음'}`).join('<br>') : hasInjuries(g) && !isEfl(g) ? '결장 정보가 없어 반영하지 못함' : '이 리그는 예측에 반영하지 않음'],
   };
   const top = Math.max(0.01, ...f.parts.map((x) => x.gain));
   // 가운데 줄에서 유리한 팀 쪽으로 뻗는 막대
@@ -377,7 +395,7 @@ function viewGame(games, id) {
   const markets = g.mk.map((m, mi) => `<div class="mk"><h3 class="pad">${m.kind} <span class="dim">${m.line === null ? '' : m.kind === '핸디캡' ? `${esc(g.home.name)} ${signed(m.line)}` : `기준점 ${m.line}`}</span></h3>${sides(g, mi)}
     ${ladder(g, mi, m.ladder, m.names, '베트맨 기준점이 다를 때')}${ladder(g, mi, m.half, ['승', '패'], '무승부 없는 핸디캡')}</div>`).join('');
   const b = g.book, was = b.open?.ml?.p[0], now = b.ml?.p[0], diff = now - was;
-  $('main').innerHTML = `${hero(g)}${hurtButton(g) || '<p class="s dim pad">이 리그는 결장·부상 정보를 제공하는 곳이 없습니다.</p>'}
+  $('main').innerHTML = `${hero(g)}${hurtButton(g, true) || '<p class="s dim pad">이 리그는 결장·부상 정보를 제공하는 곳이 없습니다.</p>'}
     ${forecastCard(g)}
     <section class="wide" id="odds"><h2 class="pad">이 배당부터 살 만해요</h2><p class="s dim pad">큰 숫자가 살 만한 최소 배당입니다. 누르면 담깁니다. 베트맨은 홈팀 기준이라 ${iga(g.away.name)} 이기는 쪽은 ‘패’를 고르면 됩니다.</p>${markets}</section>
     <section class="wide"><h2 class="pad">최근 5경기</h2>${fiveTable(g.home, 'fh')}${fiveTable(g.away, 'fa')}</section>
@@ -397,13 +415,26 @@ function render(keep = false) {
 }
 // 새 부상 명단을 반영하고, 화면에 있는 팀에서 바뀐 점을 알린다. 달라진 게 있으면 true
 function applyInjuries(sport, d, r) {
-  if (r.at < d.injuriesAt) return false; // 늦게 도착한 옛 파일은 버린다
+  if (r.at < d.injuriesAt || r.eflAt < d.eflAt) return false; // 늦게 도착한 옛 파일은 버린다
   const names = new Map((d.games ?? []).flatMap((g) => [g.home, g.away]).map((t) => [t.id, t.name]));
-  const changes = d.injuries ? diffInjuries(d.injuries, r.teams).filter((c) => names.has(c.team)) : [];
+  const changes = d.injuries ? diffInjuries(d.injuries, r.teams).filter((c) => names.has(c.team) && (sport !== 'soccer' || d.injuries[c.team])) : [];
   for (const c of changes) d.fresh[c.team] = [...(d.fresh[c.team] ?? []), c.text].slice(-8);
-  Object.assign(d, { injuries: r.teams, injuriesAt: r.at, rated: r.rated, injuriesError: false });
+  Object.assign(d, { injuries: r.teams, injuriesAt: r.at, eflAt: r.eflAt, eflSrc: r.eflSrc, rated: r.rated, injuriesError: false });
   if (changes.length && sport === S.sport) say(`부상 정보가 바뀌었습니다. ${names.get(changes[0].team)}: ${changes[0].text}${changes.length > 1 ? ` 외 ${changes.length - 1}건` : ''}`);
   return changes.length > 0;
+}
+// 시작이 가까운 경기의 선발 명단을 받는다. 아직이면 4분 뒤에, 나온 뒤에는 바뀔 수 있어 15분 뒤에 다시 본다
+async function pollSquads() {
+  const d = D(), now = Date.now();
+  if (S.sport !== 'soccer' || document.hidden || !d.games) return;
+  const due = d.games.filter((g) => LINEUP[g.league] && g.start > now && g.start - now < WINDOW && now - (d.squads[g.id]?.at ?? 0) > (d.squads[g.id]?.data ? 9e5 : 24e4));
+  if (!due.length) return;
+  for (const g of due) d.squads[g.id] = { ...d.squads[g.id], at: now };
+  let got = false;
+  const work = async () => { for (let g; (g = due.shift());) { const data = await loadSquad(g).catch(() => null); if (data) { d.squads[g.id].data = data; got = true; } } };
+  await Promise.all([work(), work(), work()]);
+  if (!got || S.sport !== 'soccer') return;
+  if ($('hurt').open) drawHurt(); else if (!document.querySelector('dialog[open]') && document.activeElement?.id !== 'league') render(true);
 }
 // EPL 부상 파일은 작아서 1분마다 따로 확인한다. NBA는 자료가 커서 배당과 함께 5분마다 받는다.
 async function pollInjuries() {
@@ -437,6 +468,7 @@ async function update(sport, d) {
   d.busy = null;
   if (sport === S.sport) { render(true); if ($('hurt').open) drawHurt(); }
   if (d.error && !d.games) return;
+  pollSquads();
   // 최근 5경기는 요청이 많아 배당을 먼저 보여준 뒤 채운다
   await Promise.all([
     loadTables(d.games).then((t) => { d.tables = { ...d.tables, ...Object.fromEntries(Object.entries(t).filter(([l, v]) => v || !d.tables?.[l])) }; if (sport === S.sport) render(true); }),
@@ -502,9 +534,10 @@ $('hurt').addEventListener('close', () => { const id = S.hurt, g = (D().games ??
 let lastY = 0;
 $('main').addEventListener('scroll', () => { document.body.classList.toggle('past', $('main').scrollTop > 330 && !!location.hash.slice(1)); if (!location.hash.slice(1)) lastY = $('main').scrollTop; }, { passive: true });
 addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); if (Date.now() - D().at > 3e5) refresh(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (Date.now() - D().at > 3e5) refresh(); else { pollInjuries(); pollLive(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (Date.now() - D().at > 3e5) refresh(); else { pollInjuries(); pollLive(); pollSquads(); } });
 setInterval(() => { if (!document.hidden) refresh(); }, 3e5);
 setInterval(pollInjuries, 6e4);
+setInterval(pollSquads, 6e4);
 setInterval(pollLive, 3e4);
 
 // 설치한 앱은 껐다 켜지 않고 계속 떠 있어서, 새 버전이 나왔는지 직접 확인하고 바꾼다
