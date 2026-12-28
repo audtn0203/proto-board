@@ -1,4 +1,5 @@
 // 결장·부상 정보를 종목과 상관없이 같은 모양으로 만든다: { name, en, pos, status, out, reason, back, chance, date }
+import { EFL_KO } from './champ.js';
 import { EPL_KO } from './players.js';
 
 const PART = { Achilles: '아킬레스건', Foot: '발', Calf: '종아리', Ankle: '발목', Toe: '발가락', Knee: '무릎', Hip: '고관절', Hamstring: '햄스트링', Concussion: '뇌진탕', Hand: '손', Back: '허리', Heel: '발뒤꿈치', Finger: '손가락', Thumb: '엄지', Abdomen: '복부', Elbow: '팔꿈치', Illness: '질병', Groin: '사타구니', Shoulder: '어깨', Face: '얼굴', Neck: '목', Wrist: '손목', Leg: '다리', Pectoral: '가슴', Personal: '개인 사정', Nose: '코', Thigh: '허벅지', 'Lower Leg': '정강이', Oblique: '옆구리', Forearm: '팔뚝', Biceps: '이두근', Orbital: '눈 주위', Lat: '등', Quadriceps: '허벅지 앞쪽', Rib: '갈비뼈', Ribs: '갈비뼈', Eye: '눈', Head: '머리', Suspension: '징계', Rest: '휴식', Undisclosed: '비공개', Muscle: '근육', Muscular: '근육', Shin: '정강이', Arm: '팔', Jaw: '턱', Adductor: '내전근', Fitness: '컨디션', Knock: '타박', Unspecified: '부위 미공개', 'Lack of match fitness': '경기 감각 부족' };
@@ -46,7 +47,7 @@ const EFL_TYPE = { 'ACL Knee Injury': '무릎 십자인대 부상', 'MCL Knee In
 export function readEflOne(p) {
   const broken = p.type.match(/^Broken (.+)$/)?.[1], part = (broken ?? p.type).replace(/ Injury$/, ''), back = p.back.match(/^\d{4}-(\d\d)-(\d\d)/), until = Date.parse(p.back) || 0;
   return {
-    core: p.core, stat: p.stat, until, name: p.name, en: p.name, pos: EFL_POS[p.pos] ?? '', status: p.status, out: p.out,
+    core: p.core, stat: p.stat, until, name: EFL_KO.get(String(p.code)) ?? p.name, en: p.name, pos: EFL_POS[p.pos] ?? '', status: p.status, out: p.out,
     reason: EFL_TYPE[p.type] ?? (part ? `${PART[part] ?? part}${broken ? ' 골절' : ''}` : ''),
     back: back ? `${back[1]}.${back[2]}` : '', late: !!until && until < Date.now() - 864e5, chance: p.chance, date: Date.parse(p.date) || 0,
   };

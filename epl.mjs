@@ -30,7 +30,7 @@ export function readEfl(players, rounds) {
     if (p.status !== 'injured' && p.status !== 'suspended') continue;
     const x = (p.status === 'suspended' ? p.suspensionDetails : p.injuryDetails) ?? {}, doubt = /Questionable|Doubtful/.test(x.status ?? '');
     const before = games.filter((g) => (g.homeId === +squad || g.awayId === +squad) && (!x.startDate || g.date.slice(0, 10) <= x.startDate)).length;
-    teams[EFL[squad]].push({ ...eflCore(p, club, before), name: [p.firstName, p.lastName].filter(Boolean).join(' '), pos: p.position, status: p.status === 'suspended' ? '징계' : doubt ? '출전 불투명' : '결장', out: !doubt, type: p.status === 'suspended' ? '' : x.type ?? '', back: (p.status === 'suspended' ? x.endDate : x.expectedEndDate) ?? '', chance: doubt ? Number(x.status.match(/(\d+)%/)?.[1] ?? NaN) || null : null, date: x.startDate ?? '' });
+    teams[EFL[squad]].push({ ...eflCore(p, club, before), code: p.id, name: [p.firstName, p.lastName].filter(Boolean).join(' '), pos: p.position, status: p.status === 'suspended' ? '징계' : doubt ? '출전 불투명' : '결장', out: !doubt, type: p.status === 'suspended' ? '' : x.type ?? '', back: (p.status === 'suspended' ? x.endDate : x.expectedEndDate) ?? '', chance: doubt ? Number(x.status.match(/(\d+)%/)?.[1] ?? NaN) || null : null, date: x.startDate ?? '' });
   }
   return teams;
 }

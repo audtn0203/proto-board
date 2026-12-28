@@ -1,5 +1,6 @@
 // 실시간 점수와 끝난 경기 결과. 배당과 상관없이 베트맨에 나오는 리그의 경기를 모두 보여준다.
 import { SPORTS, etDay, get } from './espn.js';
+import { EFL_ALIAS, EFL_EN, EFL_KO } from './champ.js';
 import { EPL_KO } from './players.js';
 import { EPL_EN } from './scorers.js';
 
@@ -26,11 +27,15 @@ export function clock(st, sport) {
 }
 
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/gi, 'o').replace(/ł/gi, 'l').replace(/đ/gi, 'd').replace(/ß/g, 'ss').replace(/[^a-z\s]/gi, ' ').toLowerCase().split(/\s+/).filter(Boolean);
-const people = [...EPL_EN].map(([code, en]) => [code, new Set(plain(en))]);
-// EPL 득점 선수의 한글 이름. 영문 이름의 단어가 모두 들어 있는 선수가 한 명일 때만 바꾼다
-export function eplName(en) {
+const words = (names) => [...names].map(([code, en]) => [code, new Set(plain(en))]);
+const PEOPLE = { EPL: [words(EPL_EN), EPL_KO], 'EFL챔': [words(EFL_EN), EFL_KO] };
+// EPL과 챔피언십 득점 선수의 한글 이름. 영문 이름의 단어가 모두 들어 있는 선수가 한 명일 때만 바꾼다
+export function koName(en, league) {
+  if (!PEOPLE[league]) return en;
+  const [people, ko] = PEOPLE[league];
+  if (league === 'EFL챔' && EFL_ALIAS.has(en)) return ko.get(EFL_ALIAS.get(en));
   const w = plain(en), hit = w.length ? people.filter(([, s]) => w.every((x) => s.has(x))) : [];
-  return hit.length === 1 ? EPL_KO.get(hit[0][0]) ?? en : en;
+  return hit.length === 1 ? ko.get(hit[0][0]) ?? en : en;
 }
 
 export function readLive(json, sport) {
@@ -47,7 +52,7 @@ export function readLive(json, sport) {
       parts: sport !== 'soccer' && rows[0].length ? rows : null,
       goals: (c.details ?? []).filter((d) => (d.scoringPlay || d.redCard) && !d.shootout).map((d) => {
         const en = d.athletesInvolved?.[0]?.displayName ?? '';
-        return { side: d.team?.id === t[0].team.id ? 0 : 1, at: String(d.clock?.displayValue ?? '').replaceAll("'", ''), name: league === 'EPL' ? eplName(en) : en, note: d.redCard ? '퇴장' : d.ownGoal ? '자책골' : d.penaltyKick ? '페널티킥' : '' };
+        return { side: d.team?.id === t[0].team.id ? 0 : 1, at: String(d.clock?.displayValue ?? '').replaceAll("'", ''), name: koName(en, league), note: d.redCard ? '퇴장' : d.ownGoal ? '자책골' : d.penaltyKick ? '페널티킥' : '' };
       }),
     });
   }

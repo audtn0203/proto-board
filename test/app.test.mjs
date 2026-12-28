@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
 import { contrast, distance, paint, tone } from '../public/colors.js';
 import { device, outside } from '../public/install.js';
-import { clock, eplName, readLive, running } from '../public/live.js';
+import { clock, koName, readLive, running } from '../public/live.js';
 import { fromSummary, headToHead, readBook, readForm, readScoreboard } from '../public/espn.js';
 import { diffInjuries, readEplNews, readEspn } from '../public/injuries.js';
 import { readEfl, readEpl } from '../epl.mjs';
@@ -230,7 +230,8 @@ test('실시간 점수: 진행 상황, 득점, 연기된 경기', () => {
   assert.equal(clock(st('FINAL', 'post', 5, '0.0'), 'basketball'), '연장 끝');
   assert.equal(clock(st('IN_PROGRESS', 'in', 7, '0:00', 'Bot 7th'), 'baseball'), '7회말');
   assert.equal(clock(st('POSTPONED', 'post', 0, "0'"), 'soccer'), '연기');
-  assert.equal(eplName('Nicolas Jackson'), '니콜라 잭슨'); assert.equal(eplName('Nobody Here'), 'Nobody Here');
+  assert.equal(koName('Nicolas Jackson', 'EPL'), '니콜라 잭슨'); assert.equal(koName('Nobody Here', 'EPL'), 'Nobody Here');
+  assert.equal(koName('Samuel Iling-Junior', 'EFL챔'), '새뮤얼 일링 주니어'); assert.equal(koName('Nicolas Jackson', '라리가'), 'Nicolas Jackson');
   const ev = (name, state) => ({ id: '1', uid: 's:600~l:700~e:1', date: '2026-12-26T12:30Z', status: st(name, state, 2, "72'"), competitions: [{ competitors: [{ homeAway: 'away', score: '0', team: { id: '357' } }, { homeAway: 'home', score: '1', team: { id: '362' } }], details: [{ scoringPlay: true, ownGoal: true, team: { id: '362' }, clock: { displayValue: "28'" }, athletesInvolved: [{ displayName: 'Nobody Here' }] }, { yellowCard: true, team: { id: '357' } }] }] });
   const [g] = readLive({ events: [ev('SECOND_HALF', 'in')] }, 'soccer');
   assert.deepEqual([g.league, g.score, g.goals], ['EPL', [1, 0], [{ side: 0, at: '28', name: 'Nobody Here', note: '자책골' }]]);
@@ -251,6 +252,7 @@ test('챔피언십 결장: 부상, 징계, 출전 불투명', () => {
   assert.equal(Object.keys(l).length, 24); assert.deepEqual(l['376'], []);
   const [knee, ban, maybe] = l['365'].map(readEflOne);
   assert.deepEqual([knee.name, knee.core, knee.pos, knee.reason, knee.back, knee.stat], ['A Knee', true, '수비수', '무릎 십자인대 부상', '05.02', '빠지기 전 6경기 중 5경기 출전']);
+  assert.deepEqual([readEflOne({ ...l['365'][0], code: 432735, name: 'Adam Idah' })].map((x) => [x.name, x.en]), [['애덤 아이다', 'Adam Idah']]);
   assert.deepEqual([ban.status, ban.core, ban.reason, ban.back], ['징계', false, '', '12.30']);
   assert.deepEqual([maybe.status, maybe.out, maybe.chance, maybe.reason], ['출전 불투명', false, 50, '발 골절']);
 });
