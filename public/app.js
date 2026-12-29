@@ -28,8 +28,8 @@ const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
 const day = (t) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }).format(t);
 const weekday = (t) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', weekday: 'long' }).format(t);
-// 팀 색을 화면에 넘긴다. --h·--a 바탕, --hi·--ai 글자
-const vars = (g) => { const { home, away } = paint(g); return `--h:${home.bg};--hi:${home.ink};--a:${away.bg};--ai:${away.ink}`; };
+// 팀 이름 옆 작은 점에 쓸 색을 화면에 넘긴다
+const vars = (g) => { const { home, away } = paint(g); return `--h:${home.bg};--a:${away.bg}`; };
 // 긴 이름은 뜻이 끊기는 곳에서만 줄을 바꾼다
 const iga = (w) => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return `${esc(w)}${c >= 0 && c < 11172 ? (c % 28 ? '이' : '가') : '이(가)'}`; };
 const long = (name) => esc(name).replace(/^(\S{3,})(시티|스테이트|글라트바흐|샌드|함프턴|시스코)$/, '$1<wbr>$2');
@@ -41,12 +41,12 @@ const picked = (g, mi, line, i) => slip.items.some((x) => same(x, { sport: g.spo
 const pickAttr = (g, mi, line, i) => `type="button" data-pick="${esc(g.id)}|${mi}|${line ?? ''}|${i}" aria-pressed="${picked(g, mi, line, i)}"`;
 
 const IN = '<i class="in">담음</i>';
-// 경기 화면의 배당 칸. 승패와 핸디캡은 팀 색, 언더오버는 흑백
+// 경기 화면의 배당 칸
 function sides(g, mi) {
   const m = g.mk[mi];
   if (!m.sides) return '<p class="s dim pad">해외 배당이 아직 없거나 잠시 중단됐습니다.</p>';
-  const n = m.sides.length, tone = m.kind === '언더오버' ? ['fd', 'fk'] : n === 3 ? ['fh', 'fd', 'fa'] : ['fh', 'fa'];
-  return `<div class="picks n${n}">${m.sides.map((s, i) => `<button ${pickAttr(g, mi, m.line, i)} class="${tone[i]}"><span class="who">${mi ? s.name : outcome(g, i, n)} ${pct(s.p)}</span><b class="num">${s.need.toFixed(2)}</b><span class="s">${s.odds ? `해외 ${s.odds.toFixed(2)}` : '환산값'}${picked(g, mi, m.line, i) ? ` ${IN}` : ''}</span></button>`).join('')}</div>`;
+  const n = m.sides.length;
+  return `<div class="cells all n${n}">${m.sides.map((s, i) => `<button ${pickAttr(g, mi, m.line, i)}><span class="s">${mi ? s.name : outcome(g, i, n)} ${pct(s.p)}</span><b class="num">${s.need.toFixed(2)}</b><span class="xs dim">${s.odds ? `해외 ${s.odds.toFixed(2)}` : '환산값'}</span>${picked(g, mi, m.line, i) ? IN : ''}</button>`).join('')}</div>`;
 }
 // 베트맨 기준점이 다를 때 보는 표. 기준점이 가로로 놓인다
 const ladder = (g, mi, rows, names, title, m = g.mk[mi]) => (rows?.length ? `<h4>${title}</h4><table class="lad"><thead><tr><th scope="col"><span hidden>결과</span></th>${rows.map((l) => `<th scope="col" ${l.same ? 'class="same"' : ''}>${m.kind === '핸디캡' ? signed(l.line) : l.line}</th>`).join('')}</tr></thead><tbody>${names.map((name, i) => `<tr><th scope="row">${name}</th>${rows.map((l) => { const n = l.need[i], c = l.same ? 'class="same"' : ''; return n >= 100 ? `<td ${c}>–</td>` : `<td ${c}><button ${pickAttr(g, mi, l.line, i)} aria-label="${lineText(m.kind, l.line)} ${name} ${n.toFixed(2)} 이상">${n.toFixed(2)}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table>` : '');
@@ -60,22 +60,19 @@ function five(t) {
   if (!d.recent && !d.recentError) return `<span class="five wait" role="img" aria-label="최근 경기 불러오는 중">${'<i class="l"></i>'.repeat(5)}</span>`;
   return '<span class="five xs">최근 기록 없음</span>';
 }
-// 목록의 팀 색 띠. 확률이 높은 팀이 넓게 차지하되, 글자가 들어갈 자리는 남긴다
-function band(g, mi) {
-  const m = g.mk[mi], who = (t, extra = '') => `<span class="who"><b class="${t.name.replace(/\s.*/, '').length > 6 || t.name.length > 9 ? 'nm sm' : 'nm'}">${long(t.name)}</b>${five(t)}${extra}</span>`;
-  const line = m.kind === '핸디캡' && m.line !== null ? `<span class="s">H ${signed(m.line)}</span>` : '';
-  if (m.kind === '언더오버' || !m.sides) {
-    return `<div class="band flat" style="--w:50;--d:0"><div class="fh">${who(g.home, line)}</div><div class="fa">${who(g.away)}</div></div>${m.sides ? `<div class="picks n2 uo">${m.sides.map((s, i) => `<button ${pickAttr(g, mi, m.line, i)} class="${i ? 'fk' : 'fd'}"><span class="who">${s.name} ${m.line}</span><b class="num">${whole(s.p)}</b><span class="s">${s.need.toFixed(2)}배부터${picked(g, mi, m.line, i) ? ` ${IN}` : ''}</span></button>`).join('')}</div>` : '<p class="s dim pad">해외 배당이 아직 없거나 잠시 중단됐습니다.</p>'}`;
-  }
-  const p = m.sides.map((s) => s.p), draw = p.length === 3, top = Math.max(...p), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-  const d = draw ? clamp(p[1] * 100, 25, 28) : 0, w = draw ? clamp((100 - d) * p[0] / (p[0] + p[2]), 31, 69 - d) : clamp(p[0] * 100, 34, 66);
-  const pick = (i, cls, head) => `<button ${pickAttr(g, mi, m.line, i)} class="${cls}${p[i] === top ? ' top' : ''}">${head}<span class="odds"><b class="num">${whole(p[i])}</b><span class="s">${m.sides[i].need.toFixed(2)}배부터</span>${picked(g, mi, m.line, i) ? IN : ''}</span></button>`;
-  return `<div class="band n${p.length}" style="--w:${w.toFixed(1)};--d:${d.toFixed(1)}">${pick(0, 'fh', who(g.home, line))}${draw ? pick(1, 'fd', '<span class="who"><b class="nm">무</b></span>') : ''}${pick(p.length - 1, 'fa', who(g.away))}</div>`;
+// 목록의 배당 칸. 확률이 가장 높은 쪽만 굵게 쓴다
+function cells(g, mi) {
+  const m = g.mk[mi], who = (t, side, extra = '') => `<span class="who ${side}"><b class="${t.name.replace(/\s.*/, '').length > 6 || t.name.length > 9 ? 'nm sm' : 'nm'}">${long(t.name)}</b>${five(t)}${extra}</span>`;
+  const line = m.kind === '핸디캡' && m.line !== null ? `<span class="s dim">H ${signed(m.line)}</span>` : '', most = m.sides && Math.max(...m.sides.map((s) => s.p));
+  const pick = (i, head) => `<button ${pickAttr(g, mi, m.line, i)} class="${m.sides[i].p === most ? 'top' : ''}">${head}<b class="num">${whole(m.sides[i].p)}</b><span class="xs dim">${m.sides[i].need.toFixed(2)}배부터</span>${picked(g, mi, m.line, i) ? IN : ''}</button>`;
+  if (m.kind === '언더오버' || !m.sides) return `<div class="teams">${who(g.home, 'fh', line)}${who(g.away, 'fa')}</div>${m.sides ? `<div class="cells">${m.sides.map((s, i) => pick(i, `<span class="s">${s.name} ${m.line}</span>`)).join('')}</div>` : '<p class="s dim pad">해외 배당이 아직 없거나 잠시 중단됐습니다.</p>'}`;
+  const n = m.sides.length;
+  return `<div class="cells n${n}">${pick(0, who(g.home, 'fh', line))}${n === 3 ? pick(1, '<b class="nm">무</b>') : ''}${pick(n - 1, who(g.away, 'fa'))}</div>`;
 }
 function fiveTable(t, side) {
   const l = D().recent?.[t.id];
   const count = ['승', '무', '패'].map((k) => [k, l?.filter((x) => x.r === k).length]).filter(([k, n]) => n || k !== '무').map(([k, n]) => `${n}${k}`).join(' ');
-  return `<h3 class="tb ${side}">${esc(t.name)} <span>${l?.length ? count : ''}</span></h3>${l?.length ? `<table class="last ${side}"><tbody>${l.map((x) => `<tr><td class="dim">${kst(x.t).date.replace('-', '.')}</td><td><span class="dim">${x.home ? '홈' : '원정'}</span> ${esc(x.opp)}</td><td>${x.me}:${x.op}${x.extra ? ' <span class="xs dim">연장</span>' : ''}</td><td>${chip(x.r)}</td></tr>`).join('')}</tbody></table>` : `<p class="s dim pad">${D().recent || D().recentError ? '최근 기록을 받지 못했습니다.' : '불러오는 중입니다.'}</p>`}`;
+  return `<h3 class="tb ${side}"><b>${esc(t.name)}</b><span>${l?.length ? count : ''}</span></h3>${l?.length ? `<table class="last"><tbody>${l.map((x) => `<tr><td class="dim">${kst(x.t).date.replace('-', '.')}</td><td><span class="dim">${x.home ? '홈' : '원정'}</span> ${esc(x.opp)}</td><td>${x.me}:${x.op}${x.extra ? ' <span class="xs dim">연장</span>' : ''}</td><td>${chip(x.r)}</td></tr>`).join('')}</tbody></table>` : `<p class="s dim pad">${D().recent || D().recentError ? '최근 기록을 받지 못했습니다.' : '불러오는 중입니다.'}</p>`}`;
 }
 
 // ── 결장·부상 ──
@@ -103,7 +100,7 @@ function hurtRow(p) {
   return `<li><div class="row"><span>${p.core ? '<em>핵심</em> ' : ''}<b>${esc(p.name)}</b>${p.en !== p.name ? ` <span class="s dim">(${esc(p.en)})</span>` : ''}${p.pos ? ` <i class="pos">${p.pos}</i>` : ''}</span><span class="tag ${p.out ? 'out' : ''}">${esc(p.status)}</span></div><p class="s dim">${more || '사유 미공개'}</p>${p.stat ? `<p class="s">${esc(p.stat)}</p>` : ''}<p class="xs dim">${p.date ? `${kst(p.date).date.replace('-', '.')} 소식` : ''}${fresh ? ' <b class="new">24시간 안에 바뀜</b>' : ''}</p></li>`;
 }
 function drawSquad(box, g, q) {
-  const team = (t, side) => { const l = q?.teams[t.id]; return `<section><h3 class="tb ${side}">${esc(t.name)} <span>${l ? `${l.length}명` : ''}</span></h3>${l?.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : `<p class="s dim pad">${l ? '주전이 모두 선발로 나옵니다.' : l === null ? '시즌 초라 아직 주전을 가릴 수 없습니다.' : '선발 명단이 아직 나오지 않았습니다.'}</p>`}</section>`; };
+  const team = (t, side) => { const l = q?.teams[t.id]; return `<section><h3 class="tb ${side}"><b>${esc(t.name)}</b><span>${l ? `${l.length}명` : ''}</span></h3>${l?.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : `<p class="s dim pad">${l ? '주전이 모두 선발로 나옵니다.' : l === null ? '시즌 초라 아직 주전을 가릴 수 없습니다.' : '선발 명단이 아직 나오지 않았습니다.'}</p>`}</section>`; };
   box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">빠진 주전</h2><p class="xs dim">${q ? `${kst(q.at).time}에 확인한 선발 명단 기준` : '선발 명단 대기 중'}</p></div><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div>
     <div class="body">${team(g.home, 'fh')}${team(g.away, 'fa')}<p class="xs dim">이번 시즌 팀 경기의 60% 이상 선발로 나온 선수 가운데 오늘 선발이 아닌 선수입니다. 이유는 알 수 없습니다. 오래 다친 선수, 이적한 선수, 쉬는 선수가 섞여 있을 수 있습니다.</p></div>`;
 }
@@ -114,7 +111,7 @@ function drawHurt() {
   box.style.cssText = vars(g);
   if (LINEUP[g.league]) { drawSquad(box, g, d.squads[g.id]?.data); box.querySelector('.body').scrollTop = y; return; }
   const at = hurtAt(g), stamp = (t) => `${Date.now() - t > 432e5 ? `${kst(t).date.replace('-', '.')} ` : ''}${kst(t).time}`;
-  const team = (t, side) => { const l = hurtList(t); return `<section><h3 class="tb ${side}">${esc(t.name)} <span>${l.length}명</span></h3>${d.fresh[t.id] ? `<p class="note"><b>방금 바뀜</b><br>${d.fresh[t.id].map(esc).join('<br>')}</p>` : ''}${l.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : '<p class="s dim pad">알려진 결장·부상 선수가 없습니다.</p>'}</section>`; };
+  const team = (t, side) => { const l = hurtList(t); return `<section><h3 class="tb ${side}"><b>${esc(t.name)}</b><span>${l.length}명</span></h3>${d.fresh[t.id] ? `<p class="note"><b>방금 바뀜</b><br>${d.fresh[t.id].map(esc).join('<br>')}</p>` : ''}${l.length ? `<ul>${l.map(hurtRow).join('')}</ul>` : '<p class="s dim pad">알려진 결장·부상 선수가 없습니다.</p>'}</section>`; };
   box.innerHTML = `<div class="row top"><div><h2 id="hurt-title">결장·부상</h2><p class="xs dim">${at ? `${stamp(at)}에 확인${isEfl(g) && d.eflSrc ? ` · 제공처 갱신 ${kst(d.eflSrc).date.replace('-', '.')} ${kst(d.eflSrc).time}` : ''}` : '아직 확인하지 못함'}</p></div><div style="display:flex"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button><button type="button" class="icon" data-close aria-label="닫기">${CLOSE}</button></div></div>
     <div class="body">${d.injuriesError ? `<p class="note">${d.injuries ? '최신 정보를 받지 못해 이전 정보를 보여줍니다.' : '부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.'}</p>` : !hurtReady(g) && d.injuries ? '<p class="note">챔피언십 부상 정보를 받지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>' : at && Date.now() - at > 54e5 ? '<p class="note">1시간 30분 넘게 갱신되지 않은 정보입니다. 최신 소식을 따로 확인하세요.</p>' : ''}${hurtReady(g) ? team(g.home, 'fh') + team(g.away, 'fa') : ''}<p class="xs dim">${!d.rated ? (S.sport === 'baseball' ? '' : '선수 기록을 받지 못해 핵심 선수를 표시하지 못했습니다. ') : isEfl(g) ? '핵심은 빠지기 전 팀 경기의 80% 이상 나왔거나, 절반 넘게 나오면서 골·도움이 팀 3위 안인 선수입니다. ' : S.sport === 'soccer' ? '핵심은 다치기 전까지 절반 넘게 뛴 선수 가운데 거의 전 경기에 나왔거나, 몸값이 팀 5위 안이거나, 골·도움이 팀 3위 안인 선수입니다. ' : '핵심은 평균 득점이 팀 3위 안이거나 평균 30분 이상 뛰는 선수입니다. '}선발 명단은 경기 직전에 바뀔 수 있습니다.</p></div>`;
   box.querySelector('.body').scrollTop = y;
@@ -137,19 +134,14 @@ function strip(g) {
   const say = f.p ? `<span>예측 <strong>${outcome(g, i, f.p.length)} ${whole(f.p[i])}</strong>${odds && best(odds) !== i ? ' <i class="fresh">배당과 다름</i>' : ''}</span>` : '<span>경기 분석</span>';
   return `<a class="strip" href="#g/${g.sport}/${esc(g.id)}" aria-label="${esc(g.home.name)} 대 ${esc(g.away.name)} 분석 보기"><b>${S.sort === 'p' ? `${t.date.replace('-', '.')} ` : ''}${t.time}</b><span class="lg">${esc(g.league)}</span>${say}${NEXT}</a>`;
 }
-// 경기 화면 맨 위. 이길 확률이 높은 팀이 크게 나온다. 예측이 없으면 해외 배당으로 보여준다
+// 경기 화면 맨 위. 이길 확률이 높은 쪽을 굵게 쓴다. 예측이 없으면 해외 배당으로 보여준다
 function hero(g) {
-  const f = forecast(g), odds = g.mk[0].sides?.map((s) => s.p), p = f.p ?? odds, n = p?.length, draw = n === 3, w = p && p[0] >= p.at(-1) ? 'home' : 'away';
+  const f = forecast(g), odds = g.mk[0].sides?.map((s) => s.p), p = f.p ?? odds, n = p?.length, w = p && best(p);
   const rec = (t) => { const m = t.record.match(/^(\d+)-(\d+)(?:-(\d+))?$/); return m ? (m[3] !== undefined ? `${m[1]}승 ${m[2]}무 ${m[3]}패` : `${m[1]}승 ${m[2]}패`) : ''; };
-  const block = (side) => {
-    const t = g[side], i = side === 'home' ? 0 : n - 1, big = side === w, size = t.name.length > 7 ? 'xs3' : t.name.length > 5 ? 'xs2' : '';
-    const name = `<h1 class="${size}">${long(t.name)}</h1>`.replaceAll('h1', big ? 'h1' : 'h2'), num = p ? `<b class="num">${whole(p[i])}</b>` : '';
-    const small = `<p>${g.neutral ? '중립 경기장' : side === 'home' ? '홈' : '원정'}${rec(t) ? ` · ${rec(t)}` : ''}</p>${big && f.p && odds ? `<p>해외 배당 ${whole(odds[i])}</p>` : ''}`;
-    return `<div class="${side}${big ? ' big' : ''}">${side === 'home' ? name + (big ? num + small : small + num) : big ? num + name + small : num + name + small}</div>`;
-  };
-  const other = f.p && odds && best(odds) !== best(f.p);
-  return `<section class="hero ${p ? w : 'even'}"><p class="when">${esc(g.league)}<br>${esc(when(g))}</p>${block('home')}${block('away')}${draw ? `<p class="tie">무 ${whole(p[1])}</p>` : ''}</section>
-    <p class="under"><b>${f.p ? '상황 예측' : odds ? '해외 배당 확률' : '확률 없음'}</b><span>${other ? '<i class="fresh">배당과 다름</i> ' : ''}${f.p ? '배당을 쓰지 않은 예측' : odds ? '이 경기는 상황 예측이 없습니다' : '배당이 아직 없습니다'}</span></p>`;
+  const block = (side, i) => { const t = g[side]; return `<div class="${side === 'home' ? 'fh' : 'fa'}${i === w ? ' big' : ''}"><h2 class="nm">${long(t.name)}</h2>${p ? `<b class="num">${whole(p[i])}</b>` : ''}<p>${g.neutral ? '중립' : side === 'home' ? '홈' : '원정'}${rec(t) ? `<br>${rec(t)}` : ''}</p></div>`; };
+  const other = f.p && odds && best(odds) !== w;
+  return `<section class="hero"><h1 hidden>${esc(g.home.name)} 대 ${esc(g.away.name)}</h1>${block('home', 0)}${n === 3 ? `<div${w === 1 ? ' class="big"' : ''}><h2 class="nm">무</h2><b class="num">${whole(p[1])}</b></div>` : '<span></span>'}${block('away', n - 1)}</section>
+    <p class="under"><b>${f.p ? '상황 예측' : odds ? '해외 배당 확률' : '확률 없음'}</b><span>${other ? '<i class="fresh">배당과 다름</i> ' : ''}${f.p ? (odds ? `해외 배당은 ${outcome(g, best(odds), n)} ${whole(odds[best(odds)])}` : '배당을 쓰지 않은 예측') : odds ? '이 경기는 상황 예측이 없습니다' : '배당이 아직 없습니다'}</span></p>`;
 }
 function forecastCard(g) {
   const f = forecast(g), soccer = g.sport === 'soccer', name = [g.home, g.away].map((t) => esc(t.name));
@@ -171,7 +163,7 @@ function forecastCard(g) {
   const bar = (x) => {
     const none = x.key === 'hurt' && !f.miss ? '알 수 없음' : x.gain < 0.005 ? '영향 거의 없음' : '';
     if (none) return `<div class="tilt"><span></span><span class="s dim">${none}</span></div>`;
-    const b = `<i class="${x.side ? 'fa' : 'fh'}" style="width:${(x.gain / top * 62).toFixed(0)}%"></i><b>+${Math.max(1, Math.round(x.gain * 100))}%p</b>`;
+    const b = `<i style="width:${(x.gain / top * 62).toFixed(0)}%"></i><b>+${Math.max(1, Math.round(x.gain * 100))}%p</b>`;
     return `<div class="tilt">${x.side ? `<span></span><span>${b}</span>` : `<span>${b}</span><span></span>`}</div>`;
   };
   const heads = n === 3 ? [`${name[0]} 승`, '무', `${name[1]} 승`] : name.map((x) => `${x} 승`);
@@ -260,11 +252,11 @@ function kinds() {
   return `<div class="seg" role="group" aria-label="보기">${items.map((t, i) => `<button type="button" data-kind="${i}" aria-pressed="${i === S.kind}">${t}</button>`).join('')}</div>`;
 }
 function scoreCard(g) {
-  const side = (k, cls) => `<div class="${cls}"><b class="nm">${long(g[k].name)}</b>${g.score ? `<b class="num">${g.score[k === 'home' ? 0 : 1]}</b>` : ''}</div>`;
+  const side = (k, cls) => `<div class="${cls}"><b class="nm">${long(g[k].name)}</b></div>`;
   const n = g.parts ? Math.max(g.parts[0].length, g.parts[1].length, g.sport === 'baseball' ? 9 : 4) : 0, label = (i) => (g.sport === 'baseball' ? i + 1 : i < 4 ? `${i + 1}쿼터` : '연장');
   const fresh = Date.now() - (g.scored ?? 0) < 9e4;
-  return `<article class="game" style="${vars(g)}"><div class="band flat score" style="--w:50;--d:0">${side('home', 'fh')}${side('away', 'fa')}</div>
-    <div class="strip"><b${g.state === 'in' ? ' class="on"' : ''}>${g.clock}</b><span class="lg">${esc(g.league)}</span><span>${fresh ? '<i class="fresh">방금 득점</i> ' : ''}${g.pens ? `승부차기 ${g.pens[0]}:${g.pens[1]} ` : ''}${kst(g.start).time} 시작</span></div>
+  return `<article class="game" style="${vars(g)}"><div class="strip"><b>${g.clock}</b><span class="lg">${esc(g.league)}</span><span>${fresh ? '<i class="fresh">방금 득점</i> ' : ''}${g.pens ? `승부차기 ${g.pens[0]}:${g.pens[1]} ` : ''}${kst(g.start).time} 시작</span></div>
+    <div class="score">${side('home', 'fh')}<b class="num">${g.score ? `${g.score[0]} : ${g.score[1]}` : '–'}</b>${side('away', 'fa')}</div>
     ${g.goals.length ? `<ul class="goals">${g.goals.map((x) => `<li class="${x.side ? 'a' : ''}"><b>${esc(x.at)}분</b> ${esc(x.name)}${x.note ? ` <span class="dim">${x.note}</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${n ? `<div class="parts"><table><thead><tr><th scope="col"><span hidden>팀</span></th>${Array.from({ length: n }, (_, i) => `<th scope="col">${label(i)}</th>`).join('')}</tr></thead><tbody>${['home', 'away'].map((k, j) => `<tr><th scope="row">${esc(g[k].name)}</th>${Array.from({ length: n }, (_, i) => `<td>${esc(g.parts[j][i] ?? '–')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}</article>`;
 }
@@ -326,12 +318,12 @@ function viewList(games) {
   else if (!d.games) html += '<p class="msg">경기를 불러오는 중입니다.</p>';
   else if (!rows.length) html += `<p class="msg">앞으로 닷새 안에 해외 배당이 나온 ${cfg.only} 경기가 없습니다.${S.sport === 'baseball' ? ' MLB 시즌이 시작되면 여기에 나옵니다.' : ''}</p>`;
   if (games.length) html += `<div class="row tools">${seg('sort', [['time', '시간순'], ['p', '확률 높은순']], S.sort, '정렬')}${names.length > 1 ? `<select id="league" aria-label="리그"><option value="">전체 리그</option>${names.map((n) => `<option ${n === S.league ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div>`;
-  if (rows.length) html += `<p class="s dim help">베트맨 배당이 적힌 배수 이상이면 살 만합니다. 색칸을 누르면 담깁니다.${S.kind ? (S.sport === 'baseball' ? ' 베트맨 기준점이 같을 때만 비교하세요.' : ' 베트맨 기준점이 다르면 경기 분석에서 기준점별 표를 보세요.') : ''}<br><span class="five key"><i class="w"></i></span>승 ${cfg.draw ? '<span class="five key"><i class="d"></i></span>무 ' : ''}<span class="five key"><i class="l"></i></span>패, 최근 5경기이고 맨 왼쪽이 최신입니다.</p>`;
+  if (rows.length) html += `<p class="s dim help">베트맨 배당이 적힌 배수 이상이면 살 만합니다. 칸을 누르면 담깁니다.${S.kind ? (S.sport === 'baseball' ? ' 베트맨 기준점이 같을 때만 비교하세요.' : ' 베트맨 기준점이 다르면 경기 분석에서 기준점별 표를 보세요.') : ''}<br><span class="five key"><i class="w"></i></span>승 ${cfg.draw ? '<span class="five key"><i class="d"></i></span>무 ' : ''}<span class="five key"><i class="l"></i></span>패, 최근 5경기이고 맨 왼쪽이 최신입니다.</p>`;
   let shown = '';
   html += rows.map((g) => {
     const today = day(g.start), head = S.sort === 'time' && today !== shown ? `<h2 class="day">${weekday(g.start)}, ${rows.filter((x) => day(x.start) === today).length}경기 <span>${today}</span></h2>` : '';
     shown = today;
-    return `${head}<article class="game ${rows.length > 8 ? 'tight' : ''}" style="${vars(g)}">${band(g, S.kind)}${strip(g)}${hurtButton(g)}</article>`;
+    return `${head}<article class="game" style="${vars(g)}">${strip(g)}${cells(g, S.kind)}${hurtButton(g)}</article>`;
   }).join('');
   html += `<footer class="foot">${standalone() ? '' : '<button type="button" class="link" data-guide aria-haspopup="dialog">앱처럼 쓰는 방법</button>'}<p class="xs dim">베트맨과 관계없는 개인용 앱이며 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></footer>`;
   $('main').innerHTML = html;
@@ -362,7 +354,7 @@ function h2hCard(g) {
   const date = (t) => `${String(new Date(t + 324e5).getUTCFullYear()).slice(2)}.${kst(t).date.replace('-', '.')}`;
   const body = !d || d.busy ? '<p class="s dim">불러오는 중입니다.</p>' : !l ? '<p class="s dim">상대전적을 받지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>' : !l.length ? `<p class="s dim">${g.sport === 'soccer' ? '최근 맞대결 기록이 없습니다.' : '이번 시즌과 지난 시즌에 맞붙은 적이 없습니다.'}</p>`
     : `<p><b>${home} ${n('승')}승 ${g.sport === 'soccer' ? `${n('무')}무 ` : ''}${n('패')}패</b> <span class="s dim">최근 ${l.length}번${g.sport === 'soccer' ? '' : ' (이번·지난 시즌)'}</span></p>${g.start - l.at(-1).t > 3 * 3.156e10 ? '<p class="s">3년 넘은 경기가 섞여 있습니다. 그때와 선수 구성이 많이 다릅니다.</p>' : ''}
-    <table class="last met fh"><tbody>${l.map((x) => `<tr><td class="dim">${date(x.t)}</td><td>${x.home ? home : away} <span class="dim">홈</span></td><td>${x.me}:${x.op}${x.extra && g.sport === 'soccer' ? ' <span class="xs dim">연장</span>' : ''}</td><td>${chip(x.r)}</td></tr>`).join('')}</tbody></table>
+    <table class="last met"><tbody>${l.map((x) => `<tr><td class="dim">${date(x.t)}</td><td>${x.home ? home : away} <span class="dim">홈</span></td><td>${x.me}:${x.op}${x.extra && g.sport === 'soccer' ? ' <span class="xs dim">연장</span>' : ''}</td><td>${chip(x.r)}</td></tr>`).join('')}</tbody></table>
     <p class="xs dim">점수와 승패는 ${home} 기준입니다. 지난 경기로 시험해 보니 상대전적은 다음 결과를 맞히는 데 도움이 되지 않아 상황 예측에는 넣지 않았습니다.</p>`;
   return `<section class="sec" id="h2h"><h2>상대전적</h2>${body}</section>`;
 }
@@ -382,15 +374,15 @@ function info(g) {
   ];
 }
 
-// 경기 화면에서는 위쪽 단추가 팀 색 위에 떠 있고, 아래 종목 단추는 숨긴다
-function frame(game, style = '') { document.body.className = game ? `one${$('main').scrollTop > 330 && document.body.classList.contains('past') ? ' past' : ''}` : ''; document.body.style.cssText = style; $('nav').hidden = game; document.querySelector('meta[name=theme-color]').content = style.match(/--h:(#\w+)/)?.[1] ?? '#FFFFFF'; }
+// 경기 화면에서는 아래 종목 단추를 숨긴다. 조금 내리면 위쪽에 두 팀 이름이 나온다
+function frame(game, style = '') { document.body.className = game ? `one${$('main').scrollTop > 90 && document.body.classList.contains('past') ? ' past' : ''}` : ''; document.body.style.cssText = style; $('nav').hidden = game; }
 function viewGame(games, id) {
   const g = games.find((x) => x.id === id);
   frame(true, g ? vars(g) : '');
-  $('head').innerHTML = `<a class="icon fh" href="#" aria-label="경기 목록으로">${BACK}</a>${g ? `<span class="names" aria-hidden="true"><b>${esc(g.home.name)}</b><b>${esc(g.away.name)}</b></span><button type="button" class="icon fa" data-share aria-label="이 경기 공유하기">${SHARE}</button>` : ''}`;
+  $('head').innerHTML = `<a class="icon" href="#" aria-label="경기 목록으로">${BACK}</a>${g ? `<p class="names"><span>${esc(g.league)} · ${esc(when(g))}</span><b aria-hidden="true">${esc(g.home.name)} vs ${esc(g.away.name)}</b></p><button type="button" class="icon" data-share aria-label="이 경기 공유하기">${SHARE}</button>` : ''}`;
   const started = !g && D().live?.find((x) => x.id === id); // 이미 시작한 경기는 점수를 보여준다
-  if (started) { $('main').innerHTML = `<div class="lone"></div>${scoreCard(started)}`; return; }
-  if (!g) { $('main').innerHTML = `<p class="msg lone">${D().games || D().error ? '이미 시작했거나 목록에서 빠진 경기입니다.' : '경기를 불러오는 중입니다.'}</p>`; return; }
+  if (started) { $('main').innerHTML = scoreCard(started); return; }
+  if (!g) { $('main').innerHTML = `<p class="msg">${D().games || D().error ? '이미 시작했거나 목록에서 빠진 경기입니다.' : '경기를 불러오는 중입니다.'}</p>`; return; }
   detail(g);
   const markets = g.mk.map((m, mi) => `<div class="mk"><h3 class="pad">${m.kind} <span class="dim">${m.line === null ? '' : m.kind === '핸디캡' ? `${esc(g.home.name)} ${signed(m.line)}` : `기준점 ${m.line}`}</span></h3>${sides(g, mi)}
     ${ladder(g, mi, m.ladder, m.names, '베트맨 기준점이 다를 때')}${ladder(g, mi, m.half, ['승', '패'], '무승부 없는 핸디캡')}</div>`).join('');
@@ -532,7 +524,7 @@ $('slip').addEventListener('input', (e) => {
 $('slip').addEventListener('change', (e) => { if (e.target.id === 'stake') { e.target.value = slip.stake.toLocaleString('ko-KR'); e.target.removeAttribute('aria-invalid'); } });
 $('hurt').addEventListener('close', () => { const id = S.hurt, g = (D().games ?? []).find((x) => x.id === id); S.hurt = null; if (g && (D().fresh[g.home.id] || D().fresh[g.away.id])) { delete D().fresh[g.home.id]; delete D().fresh[g.away.id]; render(true); } document.querySelector(`[data-hurt="${CSS.escape(id ?? '')}"]`)?.focus({ preventScroll: true }); });
 let lastY = 0;
-$('main').addEventListener('scroll', () => { document.body.classList.toggle('past', $('main').scrollTop > 330 && !!location.hash.slice(1)); if (!location.hash.slice(1)) lastY = $('main').scrollTop; }, { passive: true });
+$('main').addEventListener('scroll', () => { document.body.classList.toggle('past', $('main').scrollTop > 90 && !!location.hash.slice(1)); if (!location.hash.slice(1)) lastY = $('main').scrollTop; }, { passive: true });
 addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); if (Date.now() - D().at > 3e5) refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (Date.now() - D().at > 3e5) refresh(); else { pollInjuries(); pollLive(); pollSquads(); } });
 setInterval(() => { if (!document.hidden) refresh(); }, 3e5);

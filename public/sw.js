@@ -1,5 +1,5 @@
 // 앱 파일만 저장해 둔다. 배당과 부상 정보는 저장하지 않아 옛 정보가 새 정보처럼 보일 일이 없다.
-const CACHE = 'app-v25';
+const CACHE = 'app-v26';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'analysis.js', 'champ.js', 'colors.js', 'espn.js', 'injuries.js', 'install.js', 'live.js', 'players.js', 'predict.js', 'recent.js', 'scorers.js', 'slip.js', 'squad.js', 'teams.js', 'world.js', 'manifest.webmanifest', 'icon-192.png'];
 const FONTS = 'fonts';
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
