@@ -242,7 +242,7 @@ async function install() {
   if (!location.hash.slice(1)) render(true);
 }
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e; if ($('guide').open) drawGuide(); else if (!location.hash.slice(1)) render(true); });
-addEventListener('appinstalled', () => { prompt = null; later.set(); if ($('guide').open) $('guide').close(); if (!location.hash.slice(1)) render(true); say('설치했습니다. 홈 화면의 ‘분석판’으로 여세요.'); });
+addEventListener('appinstalled', () => { prompt = null; later.set(); if ($('guide').open) $('guide').close(); if (!location.hash.slice(1)) render(true); say('설치했습니다. 홈 화면의 ‘토토의 신’으로 여세요.'); });
 
 // ── 실시간 점수 ──
 const SCORE = 3; // 위쪽 '점수' 탭
@@ -264,7 +264,7 @@ function viewScores() {
   const d = D(), cfg = SPORTS[S.sport], all = (d.live ?? []).filter((g) => g.state !== 'pre'), names = [...new Set(all.map((g) => g.league))];
   if (!names.includes(S.league)) S.league = '';
   frame(false);
-  $('head').innerHTML = `<div class="row"><div><h1>${cfg.name} 점수</h1><p class="s dim">프로토 분석판 · ${d.liveAt ? `${kst(d.liveAt).time}에 확인${running(d.live) ? ', 30초마다 갱신' : ''}` : '불러오는 중'}</p></div><div class="acts"><button type="button" class="icon" data-refresh aria-label="점수 새로고침" ${d.busy ? 'disabled' : ''}>${RELOAD}</button></div></div>${kinds()}`;
+  $('head').innerHTML = `<div class="row"><div><h1>${cfg.name} 점수</h1><p class="s dim">토토의 신 · ${d.liveAt ? `${kst(d.liveAt).time}에 확인${running(d.live) ? ', 30초마다 갱신' : ''}` : '불러오는 중'}</p></div><div class="acts"><button type="button" class="icon" data-refresh aria-label="점수 새로고침" ${d.busy ? 'disabled' : ''}>${RELOAD}</button></div></div>${kinds()}`;
   drawNav();
   const rows = S.league ? all.filter((g) => g.league === S.league) : all, now = rows.filter((g) => g.state === 'in'), past = rows.filter((g) => g.state === 'post').reverse();
   const next = (d.live ?? []).find((g) => g.state === 'pre' && g.start > Date.now()) ?? upcoming()[0];
@@ -307,7 +307,7 @@ function viewList(games) {
   if (!names.includes(S.league)) S.league = '';
   const seg = (name, items, cur, label) => `<div class="seg" role="group" aria-label="${label}">${items.map(([v, t]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div>`;
   frame(false);
-  $('head').innerHTML = `<div class="row"><div><h1>${cfg.name}${games.length ? ` ${games.length}경기` : ''}</h1><p class="s dim">프로토 분석판 · ${d.games ? `배당 ${kst(d.at).time} 기준` : '해외 배당 기준'}</p></div><div class="acts"><a class="link" href="${BETMAN}" target="_blank" rel="noopener">베트맨 열기</a><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button></div></div>
+  $('head').innerHTML = `<div class="row"><div><h1>${cfg.name}${games.length ? ` ${games.length}경기` : ''}</h1><p class="s dim">토토의 신 · ${d.games ? `배당 ${kst(d.at).time} 기준` : '해외 배당 기준'}</p></div><div class="acts"><a class="link" href="${BETMAN}" target="_blank" rel="noopener">베트맨 열기</a><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${D().busy ? 'disabled' : ''}>${RELOAD}</button></div></div>
     ${kinds()}`;
   drawNav();
 
@@ -332,7 +332,7 @@ function viewList(games) {
 // 폰에서는 공유 창(카카오톡 등)을 열고, 안 되는 브라우저에서는 주소를 복사한다
 async function share() {
   const m = location.hash.match(/^#g\/(\w+)\/(.+)$/), g = m && (D().games ?? []).find((x) => x.id === m[2]);
-  const url = location.origin + location.pathname + (g ? location.hash : ''), title = g ? `${g.home.name} vs ${g.away.name} 분석` : '프로토 분석판';
+  const url = location.origin + location.pathname + (g ? location.hash : ''), title = g ? `${g.home.name} vs ${g.away.name} 분석` : '토토의 신';
   if (navigator.share) { try { await navigator.share({ title, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   let text = '주소를 복사했습니다. 친구에게 붙여 넣어 보내세요.';
   try { await navigator.clipboard.writeText(url); } catch { text = `이 주소를 보내세요: ${url}`; }
