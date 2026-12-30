@@ -1,5 +1,5 @@
 import { SPORTS, etDay, hasInjuries, kst, loadDetail, loadGames, loadInjuries, loadRecent, loadTables } from './espn.js';
-import { FLOOR, bestPicks, combos, upsets } from './best.js';
+import { DRAW, FLOOR, bestPicks, combos, drawPicks, upsets } from './best.js';
 import { paint } from './colors.js';
 import { diffInjuries } from './injuries.js';
 import { STEPS, device, outside } from './install.js';
@@ -19,7 +19,7 @@ const RELOAD = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M18 11a7 7 
 const SHARE = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 14V3M7 6.5L11 2.5l4 4M5 10v8.5h12V10"/></svg>';
 const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.do';
 
-const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null, best: false }; // best: 여러 종목을 모아 보는 '추천' 화면
+const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null, best: false, group: 'basketball' }; // best: '추천' 화면, group: 추천에서 고른 종목
 // 새 버전으로 바뀌며 다시 열릴 때 보던 종목과 탭을 이어서 보여준다
 try { const k = JSON.parse(sessionStorage.getItem('keep')); sessionStorage.removeItem('keep'); if (k && SPORTS[k.sport]) Object.assign(S, k); } catch { /* 처음 화면으로 연다 */ }
 const slip = load();
@@ -306,40 +306,57 @@ const drawNav = () => { $('nav').innerHTML = `<button type="button" data-best ar
 
 // ── 추천 픽 ──
 const PART = { power: '시즌 전력', home: '홈 경기', form: '최근 10경기', tired: '상대가 이틀 연속 경기', hurt: '상대 결장' }, RISK = { ...PART, home: '원정 경기', tired: '이틀 연속 경기', hurt: '결장 선수' };
-const recommend = () => { const list = Object.keys(SPORTS).flatMap((k) => (D(k).games ?? []).map((g) => ({ g, f: forecast(g) }))), now = Date.now(); return { ...bestPicks(list, now), risky: upsets(list, now) }; };
+const recommend = () => { const list = (D(S.group).games ?? []).map((g) => ({ g, f: forecast(g) })), now = Date.now(); return { ...bestPicks(list, now), risky: upsets(list, now), draws: drawPicks(list, now) }; };
 function upsetWhy({ g, i, q, why }) {
   const me = esc((i ? g.away : g.home).name), fav = esc((i ? g.home : g.away).name);
   return why.map((k) => (k === 'tired' ? `정배 ${fav}: 이틀 연속 경기 · ${me}: 쉬고 나옴` : `상황 예측은 ${me} ${whole(q)}로 역배 쪽`)).join('<br>');
 }
+const drawWhy = ({ g, win }) => `이길 확률 ${esc(g.home.name)} ${whole(win[0])}, ${esc(g.away.name)} ${whole(win[1])}`;
 function bestCard(x, n) {
-  const { g, i } = x, m = g.mk[0], away = i > 0, list = (l, name) => l.map((k) => name[k]).join(', ');
-  return `<article class="game rec" style="${vars(g)}"><a class="strip" href="#g/${g.sport}/${esc(g.id)}" aria-label="${esc(g.home.name)} 대 ${esc(g.away.name)} 분석 보기"><b>${x.why ? '역배' : `${n + 1}위`}</b><span class="lg">${esc(when(g))} ${esc(g.league)}</span><span>분석 보기</span>${NEXT}</a>
-    <div class="cells one"><button ${pickAttr(g, 0, m.line, i)} class="top"><span class="who ${away ? 'fa' : 'fh'}"><b class="nm">${outcome(g, i, m.sides.length)}</b><span class="s dim">${away ? '원정' : '홈'} · 상대 ${esc((away ? g.home : g.away).name)}</span><span class="xs dim">${x.need.toFixed(2)}배부터 · 해외 ${x.odds.toFixed(2)}</span></span><b class="num">${whole(x.p)}</b>${picked(g, 0, m.line, i) ? IN : ''}</button></div>
-    <p class="s dim pad why1">${x.why ? upsetWhy(x) : `상황 예측 ${whole(x.q)}${x.good.length ? ` · 유리: ${list(x.good, PART)}` : ''}${x.bad.length ? `<br>불리: ${list(x.bad, RISK)}` : ''}`}</p></article>`;
+  const { g, i } = x, m = g.mk[0], tie = !!x.win, away = i > 0, list = (l, name) => l.map((k) => name[k]).join(', ');
+  return `<article class="game rec" style="${vars(g)}"><a class="strip" href="#g/${g.sport}/${esc(g.id)}" aria-label="${esc(g.home.name)} 대 ${esc(g.away.name)} 분석 보기"><b>${x.why ? '역배' : tie ? '무' : `${n + 1}위`}</b><span class="lg">${esc(when(g))} ${esc(g.league)}</span><span>분석 보기</span>${NEXT}</a>
+    <div class="cells one"><button ${pickAttr(g, 0, m.line, i)} class="top"><span class="who ${tie ? '' : away ? 'fa' : 'fh'}"><b class="nm">${outcome(g, i, m.sides.length)}</b><span class="s dim">${tie ? `${esc(g.home.name)} vs ${esc(g.away.name)}` : `${away ? '원정' : '홈'} · 상대 ${esc((away ? g.home : g.away).name)}`}</span><span class="xs dim">${x.need.toFixed(2)}배부터 · 해외 ${x.odds.toFixed(2)}</span></span><b class="num">${whole(x.p)}</b>${picked(g, 0, m.line, i) ? IN : ''}</button></div>
+    <p class="s dim pad why1">${x.why ? upsetWhy(x) : tie ? drawWhy(x) : `상황 예측 ${whole(x.q)}${x.good.length ? ` · 유리: ${list(x.good, PART)}` : ''}${x.bad.length ? `<br>불리: ${list(x.bad, RISK)}` : ''}`}</p></article>`;
 }
-function viewBest() {
-  const all = Object.keys(SPORTS).map((k) => D(k)), at = Math.min(...all.filter((d) => d.at).map((d) => d.at)), wait = all.some((d) => (!d.games && !d.error) || (d.games?.length && !d.tables)), failed = Object.keys(SPORTS).filter((k) => D(k).error);
-  frame(false);
-  $('head').innerHTML = `<div class="row last0"><div><h1>추천 픽</h1><p class="s dim">토토의 신 · ${Number.isFinite(at) ? `배당 ${kst(at).time} 기준` : '해외 배당 기준'}</p></div><div class="acts"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${all.some((d) => d.busy) ? 'disabled' : ''}>${RELOAD}</button></div></div>`;
-  drawNav();
-  const { hours, picks, risky } = recommend(), sets = combos(picks);
-  let html = failed.length ? `<div class="note pad">${navigator.onLine ? `${failed.map((k) => SPORTS[k].name).join(', ')} 배당을 새로 받지 못했습니다. 잠시 뒤 새로고침해 주세요.` : '인터넷에 연결되어 있지 않습니다.'}</div>` : '';
-  if (wait) html += '<p class="msg">종목별 경기를 모아 계산하는 중입니다.</p>';
-  else {
-    html += `<h2 class="day">역배 후보${risky.length ? ` ${risky.length}경기` : ''} <span>24시간 안에 시작</span></h2>${risky.length ? `<p class="s dim pad tip">지난 경기에서 역배가 조금 더 나왔던 상황입니다. 그래도 빗나가는 때가 더 많습니다.</p>${risky.map(bestCard).join('')}` : '<p class="s dim pad">지금은 역배가 더 나왔던 상황에 맞는 경기가 없습니다.</p>'}`;
-    if (!picks.length) html += `<h2 class="day">정배 추천</h2><p class="s dim pad">확률이 ${whole(FLOOR)} 이상이고 예측도 같은 팀을 고른 경기가 없습니다.</p>`;
-  }
-  if (!wait && picks.length) {
-    html += `<h2 class="day">정배 추천 ${picks.length}경기 <span>${hours === 24 ? '24시간 안에 시작' : `${hours / 24}일 안에 시작`}</span></h2>${picks.map(bestCard).join('')}`;
-    if (sets.length) html += `<section class="sec"><h2>정배를 위에서부터 함께 고르면</h2><p class="s dim">경기를 더할수록 배수는 커지지만 모두 맞을 확률은 빠르게 떨어집니다.</p><table class="odd sets"><thead><tr><th scope="col">경기</th><th scope="col">모두 맞을 확률</th><th scope="col">해외 배수</th><th scope="col"><span hidden>담기</span></th></tr></thead><tbody>${sets.map((x) => `<tr><th scope="row">${x.n}경기</th><td>${whole(x.p)}</td><td>${two(x.mult)}배</td><td><button type="button" data-set="${x.n}" aria-label="위에서부터 ${x.n}경기 담기">담기</button></td></tr>`).join('')}</tbody></table></section>`;
-  }
-  html += `<section class="sec"><h2>역배는 언제 났나</h2><p class="s">배당이 남아 있는 지난 축구 25,609경기와 NBA 5,541경기에 30가지 상황을 대 봤습니다. 기간을 나눠 확인해도 배당 예상보다 역배가 더 나서 쓸 만했던 것은 NBA의 두 가지뿐이었습니다.</p>
+const span = (h) => (h === 24 ? '24시간 안에 시작' : `${h / 24}일 안에 시작`);
+// 추천은 종목마다 따로 뽑는다. 농구는 역배 후보, 축구는 무승부가 함께 나온다
+const WHY = {
+  basketball: () => `<section class="sec"><h2>역배는 언제 났나</h2><p class="s">배당이 남아 있는 지난 NBA 5,541경기에 30가지 상황을 대 봤습니다. 기간을 나눠 확인해도 배당 예상보다 역배가 더 나서 쓸 만했던 것은 두 가지뿐이었습니다.</p>
     <table class="odd sets when"><thead><tr><th scope="col">상황</th><th scope="col">배당 예상</th><th scope="col">실제 역배</th></tr></thead><tbody><tr><th scope="row">정배만 이틀 연속 경기</th><td>39%</td><td>41%<br><span class="xs dim">409번 중 169번</span></td></tr><tr><th scope="row">상황 예측이 역배 쪽</th><td>43%</td><td>51%<br><span class="xs dim">98번 중 50번</span></td></tr></tbody></table>
     <p class="s">차이가 크지 않아 우연일 수도 있습니다. 두 번째는 최근 두 시즌으로만 시험했고, 예측을 만들 때 쓴 경기가 섞여 있어 실제보다 좋게 나왔을 수 있습니다.</p>
-    <p class="s">정배의 연패, 역배의 연승, 최근 5경기, 상대전적은 배당에 이미 들어 있어 역배를 더 잘 맞히지 못했습니다. 축구는 통하는 상황이 없어 역배 후보를 내지 않습니다.</p></section>
-  <section class="sec"><h2>정배는 어떻게 고르나</h2><p class="s">해외 배당 확률이 ${whole(FLOOR)} 이상이고, 배당을 쓰지 않는 상황 예측도 같은 팀을 고른 경기만 확률이 높은 순서로 5경기까지 보여줍니다. 역배 신호가 있는 경기는 뺍니다.</p>
-    <p class="s">같은 기준을 지난 경기에 대 보니 NBA는 509경기 중 388경기(76%), 축구 8개 리그는 4,407경기 중 3,160경기(72%)가 맞았습니다. 야구는 지난 배당이 없어 시험하지 못했습니다.</p>
-    <p class="s"><b>많이 맞는 것과 돈을 버는 것은 다릅니다.</b> 확률이 높으면 배당이 낮아서, 위 경기들을 모두 해외 배당으로 샀다면 NBA는 약 1%, 축구는 약 2% 손해였습니다. 베트맨 배당이 카드에 적힌 배수보다 낮으면 사지 않는 편이 낫습니다.</p>
+    <p class="s">정배의 연패, 역배의 연승, 최근 5경기, 상대전적은 배당에 이미 들어 있어 역배를 더 잘 맞히지 못했습니다.</p></section>`,
+  soccer: () => `<section class="sec"><h2>무승부는 어떻게 고르나</h2><p class="s">해외 배당의 무승부 확률이 ${whole(DRAW.floor)} 이상인 경기를 확률이 높은 순서로 ${DRAW.top}경기까지 보여줍니다. 두 팀 힘이 비슷한 경기가 주로 나옵니다.</p>
+    <table class="odd sets when"><thead><tr><th scope="col">지난 축구 8개 리그</th><th scope="col">경기</th><th scope="col">무승부</th></tr></thead><tbody><tr><th scope="row">전체</th><td>19,408</td><td>25%</td></tr><tr><th scope="row">이 기준에 든 경기</th><td>4,068</td><td>30%</td></tr></tbody></table>
+    <p class="s"><b>평균보다 잘 맞지만 열 번 중 일곱 번은 빗나갑니다.</b> 모두 해외 배당으로 샀다면 약 6% 손해였습니다. 최근 무승부가 많은 팀을 골라도 더 맞지는 않았습니다.</p>
+    <p class="s">축구 역배는 통하는 상황을 찾지 못해 후보를 내지 않습니다.</p></section>`,
+  baseball: () => '',
+};
+const TESTED = {
+  basketball: '같은 기준을 지난 경기에 대 보니 NBA 509경기 중 388경기(76%)가 맞았습니다. 확률이 높으면 배당이 낮아서, 모두 해외 배당으로 샀다면 약 1% 손해였습니다.',
+  soccer: '같은 기준을 지난 경기에 대 보니 축구 8개 리그 4,407경기 중 3,160경기(72%)가 맞았습니다. 확률이 높으면 배당이 낮아서, 모두 해외 배당으로 샀다면 약 2% 손해였습니다.',
+  baseball: '야구는 지난 배당이 없어 이 기준을 시험하지 못했습니다.',
+};
+function viewBest() {
+  const tabs = Object.keys(SPORTS).filter((k) => k !== 'baseball' || D(k).games?.length); // 야구는 경기가 있을 때만
+  if (!tabs.includes(S.group)) S.group = tabs[0];
+  const k = S.group, d = D(k), wait = (!d.games && !d.error) || (d.games?.length && !d.tables);
+  frame(false);
+  $('head').innerHTML = `<div class="row"><div><h1>추천 픽</h1><p class="s dim">토토의 신 · ${d.at ? `배당 ${kst(d.at).time} 기준` : '해외 배당 기준'}</p></div><div class="acts"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${tabs.some((x) => D(x).busy) ? 'disabled' : ''}>${RELOAD}</button></div></div>
+    <div class="seg" role="group" aria-label="종목">${tabs.map((x) => `<button type="button" data-group="${x}" aria-pressed="${x === k}">${SPORTS[x].name}</button>`).join('')}</div>`;
+  drawNav();
+  let html = d.error ? `<div class="note pad">${navigator.onLine ? `${SPORTS[k].name} 배당을 새로 받지 못했습니다. 잠시 뒤 새로고침해 주세요.` : '인터넷에 연결되어 있지 않습니다.'}</div>` : '';
+  if (wait) html += `<p class="msg">${SPORTS[k].name} 경기를 모아 계산하는 중입니다.</p>`;
+  else {
+    const { hours, picks, risky, draws } = recommend(), sets = combos(picks);
+    const part = (name, l, when, tip, none) => `<h2 class="day">${name}${l.length ? ` ${l.length}경기 <span>${when}</span>` : ''}</h2><p class="s dim pad${l.length ? ' tip' : ''}">${l.length ? tip : none}</p>${l.map(bestCard).join('')}`;
+    if (k === 'basketball') html += part('역배 후보', risky, span(24), '지난 경기에서 역배가 조금 더 나왔던 상황입니다. 그래도 빗나가는 때가 더 많습니다.', '지금은 역배가 더 나왔던 상황에 맞는 경기가 없습니다.');
+    if (k === 'soccer') html += part('무승부 추천', draws.picks, span(draws.hours), '무승부가 평균보다 자주 나온 기준에 맞는 경기입니다. 그래도 열 번 중 일곱 번은 빗나갑니다.', `닷새 안에 무승부 확률이 ${whole(DRAW.floor)} 이상인 경기가 없습니다.`);
+    html += part('정배 추천', picks, span(hours), `확률이 ${whole(FLOOR)} 이상이고 예측도 같은 팀을 고른 경기입니다.`, `닷새 안에 확률이 ${whole(FLOOR)} 이상이고 예측도 같은 팀을 고른 경기가 없습니다.`);
+    if (sets.length) html += `<section class="sec"><h2>정배를 위에서부터 함께 고르면</h2><p class="s dim">경기를 더할수록 배수는 커지지만 모두 맞을 확률은 빠르게 떨어집니다.</p><table class="odd sets"><thead><tr><th scope="col">경기</th><th scope="col">모두 맞을 확률</th><th scope="col">해외 배수</th><th scope="col"><span hidden>담기</span></th></tr></thead><tbody>${sets.map((x) => `<tr><th scope="row">${x.n}경기</th><td>${whole(x.p)}</td><td>${two(x.mult)}배</td><td><button type="button" data-set="${x.n}" aria-label="위에서부터 ${x.n}경기 담기">담기</button></td></tr>`).join('')}</tbody></table></section>`;
+  }
+  html += `${WHY[k]()}<section class="sec"><h2>정배는 어떻게 고르나</h2><p class="s">해외 배당 확률이 ${whole(FLOOR)} 이상이고, 배당을 쓰지 않는 상황 예측도 같은 팀을 고른 경기만 확률이 높은 순서로 5경기까지 보여줍니다.${k === 'basketball' ? ' 역배 신호가 있는 경기는 뺍니다.' : ''}</p>
+    <p class="s">${TESTED[k]}</p>
+    <p class="s"><b>많이 맞는 것과 돈을 버는 것은 다릅니다.</b> 베트맨 배당이 카드에 적힌 배수보다 낮으면 사지 않는 편이 낫습니다.</p>
     <p class="xs dim">베트맨에서 팔지 않는 경기가 섞여 있을 수 있습니다. 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></section>`;
   $('main').innerHTML = html;
 }
@@ -532,6 +549,7 @@ document.addEventListener('click', (e) => {
     for (const { g, i } of recommend().picks.slice(0, +b.dataset.set)) { const o = option(g, 0, g.mk[0].line, i); if (!items.some((x) => same(x, o))) items = toggle(items, o) ?? items; }
     changeSlip(items); render(true); drawSlip(); $('slip').showModal(); return;
   }
+  if (b.dataset.group) { S.group = b.dataset.group; render(); $('main').scrollTop = 0; document.querySelector(`[data-group="${S.group}"]`).focus(); return; }
   if ('best' in b.dataset) { S.best = true; render(); $('main').scrollTop = 0; if (stale()) refresh(); document.querySelector('[data-best]').focus(); return; }
   if ('slip' in b.dataset) { drawSlip(); $('slip').showModal(); return; }
   if (drop) { changeSlip(slip.items.filter((_, n) => n !== +drop)); drawSlip(); $('slip').querySelector('[data-close]')?.focus(); return; }
@@ -593,7 +611,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     try {
       if (Date.now() - sessionStorage.getItem('swapped') < 6e4) return; // 연달아 다시 열리는 일을 막는다
       sessionStorage.setItem('swapped', Date.now());
-      sessionStorage.setItem('keep', JSON.stringify({ sport: S.sport, kind: S.kind, sort: S.sort, league: S.league, best: S.best }));
+      sessionStorage.setItem('keep', JSON.stringify({ sport: S.sport, kind: S.kind, sort: S.sort, league: S.league, best: S.best, group: S.group }));
     } catch { return; }
     location.reload();
   };

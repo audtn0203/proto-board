@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
-import { bestPicks, combos, upset, upsets } from '../public/best.js';
+import { bestPicks, combos, drawPicks, upset, upsets } from '../public/best.js';
 import { contrast, distance, paint, tone } from '../public/colors.js';
 import { device, outside } from '../public/install.js';
 import { clock, koName, readLive, running } from '../public/live.js';
@@ -294,4 +294,12 @@ test('역배 후보: 정배만 이틀 연속이거나 결장까지 넣은 예측
     game('결장 모름', [0.42, 0.58], { p: [0.55, 0.45], miss: null }), game('축구', [0.42, 0.58], { p: [0.55, 0.45] }, { league: 'EPL' }), game('예측 없음', [0.6, 0.4], { p: undefined, tired: [true, false] })]) assert.equal(upset(x), null, x.g.id);
   assert.deepEqual(upsets([tired, view, game('내일 이후', [0.42, 0.58], { p: [0.55, 0.45] }, { start: now + 30 * 36e5 }), game('시작함', [0.42, 0.58], { p: [0.55, 0.45] }, { start: now - 1 })], now).map((x) => x.g.id), ['예측', '피로']);
   assert.deepEqual(bestPicks([tired, game('정배', [0.65, 0.35], { p: [0.6, 0.4] })], now).picks.map((x) => x.g.id), ['정배']);
+});
+test('무승부 추천: 무승부 확률 29% 이상인 축구만 확률 순으로 3개까지', () => {
+  const now = 1e12, game = (id, p, hours = 5, f = { p: [0.4, 0.3, 0.3] }) => ({ g: { id, start: now + hours * 36e5, mk: [{ sides: p?.map((x) => ({ p: x, odds: 0.95 / x, need: needOdds(x) })) ?? null }] }, f });
+  const list = [game('a', [0.36, 0.3, 0.34]), game('b', [0.34, 0.33, 0.33]), game('낮음', [0.5, 0.26, 0.24]), game('농구', [0.6, 0.4]), game('시작함', [0.34, 0.33, 0.33], -1), game('시험 안 한 리그', [0.34, 0.33, 0.33], 5, { why: 'league' }), game('배당 없음', null), game('먼 경기', [0.34, 0.33, 0.33], 40)];
+  const { hours, picks } = drawPicks(list, now);
+  assert.equal(hours, 24); assert.deepEqual(picks.map((x) => [x.g.id, x.i, x.win]), [['b', 1, [0.34, 0.33]], ['a', 1, [0.36, 0.34]]]);
+  assert.deepEqual([drawPicks(list.slice(2), now).hours, drawPicks(list.slice(2), now).picks.length], [48, 1]); assert.deepEqual(drawPicks([], now).picks, []);
+  assert.equal(drawPicks(Array.from({ length: 6 }, (_, k) => game(String(k), [0.36, 0.3, 0.34])), now).picks.length, 3);
 });
