@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
-import { bestPicks, combos } from '../public/best.js';
+import { bestPicks, combos, upset, upsets } from '../public/best.js';
 import { contrast, distance, paint, tone } from '../public/colors.js';
 import { device, outside } from '../public/install.js';
 import { clock, koName, readLive, running } from '../public/live.js';
@@ -285,4 +285,13 @@ test('추천 픽: 확률 60% 이상이고 예측도 같은 쪽인 경기만', ()
   const [two2] = combos(picks); assert.equal(combos(picks).length, 1); assert.ok(Math.abs(two2.p - 0.525) < 1e-9); assert.ok(Math.abs(two2.mult - 1.27 * 1.36) < 1e-9);
   assert.equal(bestPicks(list.slice(1), now).hours, 48); assert.deepEqual(bestPicks([], now).picks, []); assert.deepEqual(combos([]), []);
   assert.equal(bestPicks(Array.from({ length: 9 }, (_, k) => game(String(k), 3, [0.61 + k / 100, 0.39 - k / 100], [0.7, 0.3])), now).picks.length, 5);
+});
+test('역배 후보: 정배만 이틀 연속이거나 결장까지 넣은 예측이 역배 쪽인 NBA 경기', () => {
+  const now = 1e12, game = (id, p, f, o = {}) => ({ g: { id, league: 'NBA', start: now + 36e5, mk: [{ sides: p.map((x) => ({ p: x, odds: 0.95 / x, need: needOdds(x) })) }], ...o }, f: { parts: [], tired: [false, false], miss: [], ...f } });
+  const tired = game('피로', [0.65, 0.35], { p: [0.6, 0.4], tired: [true, false] }), view = game('예측', [0.42, 0.58], { p: [0.55, 0.45] });
+  assert.deepEqual([upset(tired).i, upset(tired).why, upset(view).i, upset(view).why], [1, ['tired'], 0, ['view']]);
+  for (const x of [game('둘 다 연속', [0.65, 0.35], { p: [0.6, 0.4], tired: [true, true] }), game('역배만 연속', [0.65, 0.35], { p: [0.6, 0.4], tired: [false, true] }), game('확률 낮음', [0.8, 0.2], { p: [0.7, 0.3], tired: [true, false] }),
+    game('결장 모름', [0.42, 0.58], { p: [0.55, 0.45], miss: null }), game('축구', [0.42, 0.58], { p: [0.55, 0.45] }, { league: 'EPL' }), game('예측 없음', [0.6, 0.4], { p: undefined, tired: [true, false] })]) assert.equal(upset(x), null, x.g.id);
+  assert.deepEqual(upsets([tired, view, game('내일 이후', [0.42, 0.58], { p: [0.55, 0.45] }, { start: now + 30 * 36e5 }), game('시작함', [0.42, 0.58], { p: [0.55, 0.45] }, { start: now - 1 })], now).map((x) => x.g.id), ['예측', '피로']);
+  assert.deepEqual(bestPicks([tired, game('정배', [0.65, 0.35], { p: [0.6, 0.4] })], now).picks.map((x) => x.g.id), ['정배']);
 });

@@ -114,6 +114,8 @@ p.hurt{margin:0;color:var(--dim)}
 .odd.sets td,.odd.sets th{vertical-align:middle}
 .sets button{min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:var(--r);font-size:14px;font-weight:600}
 .odd.sets th:first-child{width:18%}
+.odd.when th:first-child{width:46%}
+.tip{padding-bottom:12px}
 
 /* 경기 화면 */
 .one #head{padding:calc(4px + env(safe-area-inset-top)) 6px 4px;display:flex;align-items:center;justify-content:space-between}
