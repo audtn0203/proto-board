@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decimalOdds, fair, fitGoals, handicap, impliedFromAmerican, needOdds, shiftSpread, shiftTotal, threeWay, twoWay, under } from '../public/analysis.js';
+import { bestPicks, combos } from '../public/best.js';
 import { contrast, distance, paint, tone } from '../public/colors.js';
 import { device, outside } from '../public/install.js';
 import { clock, koName, readLive, running } from '../public/live.js';
@@ -270,4 +271,18 @@ test('선발 명단에서 빠진 주전', () => {
   const [row] = absentees([{ id: '149622', name: 'Jan Oblak', pos: '골키퍼', starts: 9, games: 10, goals: 0, assists: 0 }], new Map());
   assert.deepEqual([row.name, row.en], ['얀 오블라크', 'Jan Oblak']);
   assert.ok(WORLD_KO.size > 2700 && [...WORLD_KO].every(([id, ko]) => /^\d+$/.test(id) && /[가-힣]/.test(ko)));
+});
+test('추천 픽: 확률 60% 이상이고 예측도 같은 쪽인 경기만', () => {
+  const now = 1e12, game = (id, hours, p, f, parts = []) => ({ g: { id, start: now + hours * 36e5, mk: [{ sides: p?.map((x) => ({ p: x, odds: 0.95 / x, need: needOdds(x) })) ?? null }] }, f: f ? { p: f, parts } : { why: 'early' } });
+  const list = [
+    game('a', 5, [0.7, 0.3], [0.65, 0.35], [{ key: 'power', side: 0, gain: 0.1 }, { key: 'hurt', side: 1, gain: 0.03 }, { key: 'form', side: 0, gain: 0.001 }]),
+    game('b', 6, [0.1, 0.15, 0.75], [0.2, 0.2, 0.6], [{ key: 'home', side: 0, gain: 0.05 }]),
+    game('다른 의견', 6, [0.7, 0.3], [0.4, 0.6]), game('낮은 확률', 6, [0.55, 0.45], [0.6, 0.4]), game('예측 없음', 6, [0.9, 0.1], null), game('배당 없음', 6, null, [0.6, 0.4]),
+    game('시작함', -1, [0.9, 0.1], [0.9, 0.1]), game('먼 경기', 30, [0.95, 0.05], [0.9, 0.1]),
+  ];
+  const { hours, picks } = bestPicks(list, now);
+  assert.equal(hours, 24); assert.deepEqual(picks.map((x) => [x.g.id, x.i, x.good, x.bad]), [['b', 2, [], ['home']], ['a', 0, ['power'], ['hurt']]]);
+  const [two2] = combos(picks); assert.equal(combos(picks).length, 1); assert.ok(Math.abs(two2.p - 0.525) < 1e-9); assert.ok(Math.abs(two2.mult - 1.27 * 1.36) < 1e-9);
+  assert.equal(bestPicks(list.slice(1), now).hours, 48); assert.deepEqual(bestPicks([], now).picks, []); assert.deepEqual(combos([]), []);
+  assert.equal(bestPicks(Array.from({ length: 9 }, (_, k) => game(String(k), 3, [0.61 + k / 100, 0.39 - k / 100], [0.7, 0.3])), now).picks.length, 5);
 });

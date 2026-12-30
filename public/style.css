@@ -52,7 +52,7 @@ section .note{padding:10px 18px}
 .msg{padding:32px var(--gap);color:var(--dim)}
 .btn{min-height:48px;margin:16px var(--gap);padding:0 24px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-weight:600}
 .foot{display:grid;gap:10px;padding:28px var(--gap) 24px}
-#nav{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#nav{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #nav button{min-height:52px;color:var(--dim)}
 #nav button[aria-pressed=true]{color:var(--ink);font-weight:700}
 #bar{flex:none;background:var(--soft)}
@@ -103,6 +103,17 @@ em{border-color:var(--key);color:var(--key)}
 .hurt b{flex:none;font-weight:600}
 p.hurt{margin:0;color:var(--dim)}
 .hurt span{margin-left:auto;text-align:right;color:var(--dim)}
+
+/* 추천 */
+.last0{padding-bottom:12px}
+.cells.one{grid-template-columns:minmax(0,1fr)}
+.cells.one button{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.cells.one .num{margin:0;padding:0;font-size:30px}
+.rec .strip .lg{max-width:none}
+.why1{padding-top:8px;padding-bottom:8px}
+.odd.sets td,.odd.sets th{vertical-align:middle}
+.sets button{min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:var(--r);font-size:14px;font-weight:600}
+.odd.sets th:first-child{width:18%}
 
 /* 경기 화면 */
 .one #head{padding:calc(4px + env(safe-area-inset-top)) 6px 4px;display:flex;align-items:center;justify-content:space-between}

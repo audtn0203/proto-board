@@ -1,4 +1,5 @@
 import { SPORTS, etDay, hasInjuries, kst, loadDetail, loadGames, loadInjuries, loadRecent, loadTables } from './espn.js';
+import { FLOOR, bestPicks, combos } from './best.js';
 import { paint } from './colors.js';
 import { diffInjuries } from './injuries.js';
 import { STEPS, device, outside } from './install.js';
@@ -18,12 +19,13 @@ const RELOAD = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M18 11a7 7 
 const SHARE = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 14V3M7 6.5L11 2.5l4 4M5 10v8.5h12V10"/></svg>';
 const BETMAN = 'https://www.betman.co.kr/main/mainPage/gamebuy/buyableGameList.do';
 
-const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null };
+const S = { sport: 'basketball', kind: 0, sort: 'time', league: '', data: {}, detail: {}, hurt: null, best: false }; // best: 여러 종목을 모아 보는 '추천' 화면
 // 새 버전으로 바뀌며 다시 열릴 때 보던 종목과 탭을 이어서 보여준다
 try { const k = JSON.parse(sessionStorage.getItem('keep')); sessionStorage.removeItem('keep'); if (k && SPORTS[k.sport]) Object.assign(S, k); } catch { /* 처음 화면으로 연다 */ }
 const slip = load();
-const D = () => (S.data[S.sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, squads: {}, live: null, liveAt: 0, liveError: false, liveBusy: false, busy: null, fresh: {} });
+const D = (sport = S.sport) => (S.data[sport] ??= { games: null, error: false, at: 0, injuries: null, injuriesAt: 0, injuriesError: false, rated: false, recent: null, recentError: false, tables: null, squads: {}, live: null, liveAt: 0, liveError: false, liveBusy: false, busy: null, fresh: {} });
 
+const shows = (sport) => S.best || sport === S.sport; // 지금 화면에 이 종목이 나오는가
 const upcoming = () => (D().games ?? []).filter((g) => g.start > Date.now());
 const when = (g) => { const t = kst(g.start); return `${t.date.replace('-', '.')} ${t.time}`; };
 const day = (t) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }).format(t);
@@ -76,7 +78,7 @@ function fiveTable(t, side) {
 }
 
 // ── 결장·부상 ──
-const hurtList = (t) => D().injuries?.[t.id] ?? [];
+const hurtList = (t, sport) => D(sport).injuries?.[t.id] ?? [];
 // 축구는 제공처가 둘이라 받은 시각을 따로 본다
 const isEfl = (g) => g.league === 'EFL챔', hurtAt = (g) => (isEfl(g) ? D().eflAt : D().injuriesAt), hurtReady = (g) => !!D().injuries && !!hurtAt(g);
 // 결장 명단이 없는 리그: 선발 명단이 나오면 빠진 주전을 보여준다
@@ -121,10 +123,10 @@ function drawHurt() {
 const whole = (x) => `${Math.round(x * 100)}%`;
 function forecast(g) {
   if (!TABLES[g.league]) return { why: 'league' };
-  const d = D(), t = d.tables?.[g.league];
+  const d = D(g.sport), t = d.tables?.[g.league];
   if (!t) return { why: d.tables ? 'failed' : 'loading' };
   const tired = [g.home, g.away].map((x, i) => { const prev = Math.max(g.prev?.[i] ?? 0, d.recent?.[x.id]?.[0]?.t ?? 0); return !!prev && Date.parse(etDay(g.start)) - Date.parse(etDay(prev)) <= 864e5; });
-  return predict({ g, ...t, tired, hurt: (g.sport !== 'soccer' || g.league === 'EPL') && d.injuries ? [hurtList(g.home), hurtList(g.away)] : null });
+  return predict({ g, ...t, tired, hurt: (g.sport !== 'soccer' || g.league === 'EPL') && d.injuries ? [hurtList(g.home, g.sport), hurtList(g.away, g.sport)] : null });
 }
 const best = (p) => p.indexOf(Math.max(...p));
 const outcome = (g, i, n) => (n === 3 && i === 1 ? '무승부' : `${esc((i ? g.away : g.home).name)} 승`);
@@ -294,13 +296,42 @@ async function pollLive(force = false) {
   if (sport !== S.sport) return;
   const game = location.hash.slice(1), choosing = document.activeElement?.id === 'league';
   if (document.querySelector('dialog[open]')) return; // 열어 둔 창을 닫으면 그때 다시 그린다
-  if (game ? !upcoming().some((g) => location.hash.endsWith(`/${g.id}`)) : !choosing && (S.kind === SCORE || playing() !== before)) {
+  if (game ? !upcoming().some((g) => location.hash.endsWith(`/${g.id}`)) : !S.best && !choosing && (S.kind === SCORE || playing() !== before)) {
     const on = document.activeElement?.closest('[data-kind],[data-sport]')?.dataset, key = on && (on.kind ? 'kind' : 'sport');
     render(true);
     if (key) document.querySelector(`[data-${key}="${on[key]}"]`)?.focus({ preventScroll: true });
   }
 }
-const drawNav = () => { $('nav').innerHTML = Object.entries(SPORTS).map(([k, v]) => `<button type="button" data-sport="${k}" aria-pressed="${k === S.sport}">${v.name}</button>`).join(''); };
+const drawNav = () => { $('nav').innerHTML = `<button type="button" data-best aria-pressed="${S.best}">추천</button>${Object.entries(SPORTS).map(([k, v]) => `<button type="button" data-sport="${k}" aria-pressed="${!S.best && k === S.sport}">${v.name}</button>`).join('')}`; };
+
+// ── 추천 픽 ──
+const PART = { power: '시즌 전력', home: '홈 경기', form: '최근 10경기', tired: '상대가 이틀 연속 경기', hurt: '상대 결장' }, RISK = { ...PART, home: '원정 경기', tired: '이틀 연속 경기', hurt: '결장 선수' };
+const recommend = () => bestPicks(Object.keys(SPORTS).flatMap((k) => (D(k).games ?? []).map((g) => ({ g, f: forecast(g) }))), Date.now());
+function bestCard(x, n) {
+  const { g, i } = x, m = g.mk[0], away = i > 0, list = (l, name) => l.map((k) => name[k]).join(', ');
+  return `<article class="game rec" style="${vars(g)}"><a class="strip" href="#g/${g.sport}/${esc(g.id)}" aria-label="${esc(g.home.name)} 대 ${esc(g.away.name)} 분석 보기"><b>${n + 1}위</b><span class="lg">${esc(when(g))} ${esc(g.league)}</span><span>분석 보기</span>${NEXT}</a>
+    <div class="cells one"><button ${pickAttr(g, 0, m.line, i)} class="top"><span class="who ${away ? 'fa' : 'fh'}"><b class="nm">${outcome(g, i, m.sides.length)}</b><span class="s dim">${away ? '원정' : '홈'} · 상대 ${esc((away ? g.home : g.away).name)}</span><span class="xs dim">${x.need.toFixed(2)}배부터 · 해외 ${x.odds.toFixed(2)}</span></span><b class="num">${whole(x.p)}</b>${picked(g, 0, m.line, i) ? IN : ''}</button></div>
+    <p class="s dim pad why1">상황 예측 ${whole(x.q)}${x.good.length ? ` · 유리: ${list(x.good, PART)}` : ''}${x.bad.length ? `<br>불리: ${list(x.bad, RISK)}` : ''}</p></article>`;
+}
+function viewBest() {
+  const all = Object.keys(SPORTS).map((k) => D(k)), at = Math.min(...all.filter((d) => d.at).map((d) => d.at)), wait = all.some((d) => (!d.games && !d.error) || (d.games?.length && !d.tables)), failed = Object.keys(SPORTS).filter((k) => D(k).error);
+  frame(false);
+  $('head').innerHTML = `<div class="row last0"><div><h1>추천 픽</h1><p class="s dim">토토의 신 · ${Number.isFinite(at) ? `배당 ${kst(at).time} 기준` : '해외 배당 기준'}</p></div><div class="acts"><button type="button" class="icon" data-refresh aria-label="배당과 부상 정보 새로고침" ${all.some((d) => d.busy) ? 'disabled' : ''}>${RELOAD}</button></div></div>`;
+  drawNav();
+  const { hours, picks } = recommend(), sets = combos(picks);
+  let html = failed.length ? `<div class="note pad">${navigator.onLine ? `${failed.map((k) => SPORTS[k].name).join(', ')} 배당을 새로 받지 못했습니다. 잠시 뒤 새로고침해 주세요.` : '인터넷에 연결되어 있지 않습니다.'}</div>` : '';
+  if (wait) html += '<p class="msg">종목별 경기를 모아 계산하는 중입니다.</p>';
+  else if (!picks.length) html += `<p class="msg">지금은 추천할 만한 경기가 없습니다.<br>확률이 ${whole(FLOOR)} 이상이고 예측도 같은 팀을 고른 경기만 추천합니다.</p>`;
+  else {
+    html += `<h2 class="day">확률이 높은 ${picks.length}경기 <span>${hours === 24 ? '24시간 안에 시작' : `${hours / 24}일 안에 시작`}</span></h2>${picks.map(bestCard).join('')}`;
+    if (sets.length) html += `<section class="sec"><h2>위에서부터 함께 고르면</h2><p class="s dim">경기를 더할수록 배수는 커지지만 모두 맞을 확률은 빠르게 떨어집니다.</p><table class="odd sets"><thead><tr><th scope="col">경기</th><th scope="col">모두 맞을 확률</th><th scope="col">해외 배수</th><th scope="col"><span hidden>담기</span></th></tr></thead><tbody>${sets.map((x) => `<tr><th scope="row">${x.n}경기</th><td>${whole(x.p)}</td><td>${two(x.mult)}배</td><td><button type="button" data-set="${x.n}" aria-label="위에서부터 ${x.n}경기 담기">담기</button></td></tr>`).join('')}</tbody></table></section>`;
+  }
+  html += `<section class="sec"><h2>어떻게 고르나</h2><p class="s">해외 배당 확률이 ${whole(FLOOR)} 이상이고, 배당을 쓰지 않는 상황 예측도 같은 팀을 고른 경기만 확률이 높은 순서로 5경기까지 보여줍니다.</p>
+    <p class="s">같은 기준을 지난 경기에 대 보니 NBA는 538경기 중 406경기(75%), EPL은 108경기 중 72경기(67%)가 맞았습니다. 다른 리그는 지난 배당이 없어 시험하지 못했습니다.</p>
+    <p class="s"><b>많이 맞는 것과 돈을 버는 것은 다릅니다.</b> 확률이 높으면 배당이 낮아서, 위 경기들을 모두 해외 배당으로 샀다면 NBA는 약 2%, EPL은 약 6% 손해였습니다. 베트맨 배당이 카드에 적힌 배수보다 낮으면 사지 않는 편이 낫습니다.</p>
+    <p class="xs dim">베트맨에서 팔지 않는 경기가 섞여 있을 수 있습니다. 결과를 보장하지 않습니다. 만 19세 미만은 스포츠토토를 살 수 없습니다.</p></section>`;
+  $('main').innerHTML = html;
+}
 
 function viewList(games) {
   const cfg = SPORTS[S.sport], d = D(), names = [...new Set(games.map((g) => g.league))];
@@ -401,7 +432,7 @@ function render(keep = false) {
   const main = $('main'), y = main.scrollTop, m = location.hash.match(/^#g\/(\w+)\/(.+)$/);
   if (m && SPORTS[m[1]] && m[1] !== S.sport) S.sport = m[1];
   const games = upcoming();
-  if (m) viewGame(games, m[2]); else if (S.kind === SCORE) viewScores(); else viewList(games);
+  if (m) viewGame(games, m[2]); else if (S.best) viewBest(); else if (S.kind === SCORE) viewScores(); else viewList(games);
   drawBar();
   if (keep) main.scrollTop = y;
 }
@@ -441,10 +472,13 @@ async function pollInjuries() {
 }
 // 배당과 부상 정보는 항상 같이 받는다. 한쪽이 실패해도 다른 쪽은 반영한다.
 // 종목마다 따로 받고, 이미 받는 중이면 그 결과를 같이 기다린다.
-function refresh() {
-  const d = D();
+// 추천 화면에서는 모든 종목을 받는다
+const refresh = () => (S.best ? Promise.all(Object.keys(SPORTS).map(fetchSport)) : fetchSport(S.sport));
+const stale = () => (S.best ? Object.keys(SPORTS) : [S.sport]).some((k) => Date.now() - D(k).at > 3e5);
+function fetchSport(sport) {
+  const d = D(sport);
   if (d.busy) return d.busy;
-  const p = update(S.sport, d).finally(() => { if (d.busy === p) d.busy = null; });
+  const p = update(sport, d).finally(() => { if (d.busy === p) d.busy = null; });
   return (d.busy = p);
 }
 async function update(sport, d) {
@@ -458,15 +492,15 @@ async function update(sport, d) {
   changeSlip(sync(slip.items, (k) => S.data[k]?.games));
   if ($('slip').open) { if ($('slip').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') drawTotals(); else drawSlip(); }
   d.busy = null;
-  if (sport === S.sport) { render(true); if ($('hurt').open) drawHurt(); }
+  if (shows(sport)) { render(true); if ($('hurt').open) drawHurt(); }
   if (d.error && !d.games) return;
-  pollSquads();
+  if (sport === S.sport) pollSquads();
   // 최근 5경기는 요청이 많아 배당을 먼저 보여준 뒤 채운다
   await Promise.all([
-    loadTables(d.games).then((t) => { d.tables = { ...d.tables, ...Object.fromEntries(Object.entries(t).filter(([l, v]) => v || !d.tables?.[l])) }; if (sport === S.sport) render(true); }),
+    loadTables(d.games).then((t) => { d.tables = { ...d.tables, ...Object.fromEntries(Object.entries(t).filter(([l, v]) => v || !d.tables?.[l])) }; if (shows(sport)) render(true); }),
     loadRecent(sport, d.games).then((recent) => Object.assign(d, { recent, recentError: false }), () => { d.recentError = true; }),
   ]);
-  if (sport === S.sport) render(true);
+  if (shows(sport)) render(true);
 }
 
 document.addEventListener('click', (e) => {
@@ -474,7 +508,7 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   const { kind, sort, sport, hurt, pick, drop } = b.dataset;
   if (pick) {
-    const [id, mi, line, i] = pick.split('|'), g = (D().games ?? []).find((x) => x.id === id), o = g && option(g, +mi, line === '' ? null : +line, +i);
+    const [id, mi, line, i] = pick.split('|'), g = Object.values(S.data).flatMap((d) => d.games ?? []).find((x) => x.id === id), o = g && option(g, +mi, line === '' ? null : +line, +i);
     const next = o && toggle(slip.items, o);
     if (o && !next) say(`한 번에 ${MAX}경기까지 담을 수 있습니다.`);
     if (!next) return;
@@ -482,6 +516,12 @@ document.addEventListener('click', (e) => {
     document.querySelector(`[data-pick="${CSS.escape(pick)}"]`)?.focus({ preventScroll: true });
     return;
   }
+  if (b.dataset.set) {
+    let items = slip.items;
+    for (const { g, i } of recommend().picks.slice(0, +b.dataset.set)) { const o = option(g, 0, g.mk[0].line, i); if (!items.some((x) => same(x, o))) items = toggle(items, o) ?? items; }
+    changeSlip(items); render(true); drawSlip(); $('slip').showModal(); return;
+  }
+  if ('best' in b.dataset) { S.best = true; render(); $('main').scrollTop = 0; if (stale()) refresh(); document.querySelector('[data-best]').focus(); return; }
   if ('slip' in b.dataset) { drawSlip(); $('slip').showModal(); return; }
   if (drop) { changeSlip(slip.items.filter((_, n) => n !== +drop)); drawSlip(); $('slip').querySelector('[data-close]')?.focus(); return; }
   if ('clear' in b.dataset) { changeSlip([]); $('slip').close(); return; }
@@ -495,7 +535,7 @@ document.addEventListener('click', (e) => {
   if ('refresh' in b.dataset) { const inBox = $('hurt').contains(b); b.disabled = true; refresh().then(() => (inBox ? $('hurt') : document).querySelector('[data-refresh]')?.focus()); return; }
   if (b.id === 'reload') { D().error = false; render(); refresh(); return; }
   const was = S.kind === SCORE;
-  if (sport) { S.sport = sport; S.league = ''; } else if (kind) S.kind = +kind; else if (sort) S.sort = sort; else return;
+  if (sport) { S.sport = sport; S.league = ''; S.best = false; } else if (kind) S.kind = +kind; else if (sort) S.sort = sort; else return;
   const turn = !!kind && (S.kind === SCORE) !== was; // 배당과 점수를 오갈 때는 맨 위부터
   render(!!kind);
   if (!kind || turn) $('main').scrollTop = 0;
@@ -525,8 +565,8 @@ $('slip').addEventListener('change', (e) => { if (e.target.id === 'stake') { e.t
 $('hurt').addEventListener('close', () => { const id = S.hurt, g = (D().games ?? []).find((x) => x.id === id); S.hurt = null; if (g && (D().fresh[g.home.id] || D().fresh[g.away.id])) { delete D().fresh[g.home.id]; delete D().fresh[g.away.id]; render(true); } document.querySelector(`[data-hurt="${CSS.escape(id ?? '')}"]`)?.focus({ preventScroll: true }); });
 let lastY = 0;
 $('main').addEventListener('scroll', () => { document.body.classList.toggle('past', $('main').scrollTop > 90 && !!location.hash.slice(1)); if (!location.hash.slice(1)) lastY = $('main').scrollTop; }, { passive: true });
-addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); if (Date.now() - D().at > 3e5) refresh(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (Date.now() - D().at > 3e5) refresh(); else { pollInjuries(); pollLive(); pollSquads(); } });
+addEventListener('hashchange', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const y = lastY; render(); $('main').scrollTop = location.hash.slice(1) ? 0 : y; $('main').focus({ preventScroll: true }); if (stale()) refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (stale()) refresh(); else { pollInjuries(); pollLive(); pollSquads(); } });
 setInterval(() => { if (!document.hidden) refresh(); }, 3e5);
 setInterval(pollInjuries, 6e4);
 setInterval(pollSquads, 6e4);
@@ -542,7 +582,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     try {
       if (Date.now() - sessionStorage.getItem('swapped') < 6e4) return; // 연달아 다시 열리는 일을 막는다
       sessionStorage.setItem('swapped', Date.now());
-      sessionStorage.setItem('keep', JSON.stringify({ sport: S.sport, kind: S.kind, sort: S.sort, league: S.league }));
+      sessionStorage.setItem('keep', JSON.stringify({ sport: S.sport, kind: S.kind, sort: S.sort, league: S.league, best: S.best }));
     } catch { return; }
     location.reload();
   };
